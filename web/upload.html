@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>上传合同 - 合同避坑审查</title>
+  <link rel="icon" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body data-page="upload">
+  <div id="chrome"></div>
+  <main class="container">
+    <h1>上传合同，快速发现常见风险条款</h1>
+    <p class="muted">支持合同照片、扫描件 PDF 与文本型 PDF。结果仅作条款提示，辅助参考，不构成法律意见。</p>
+
+    <section class="card">
+      <h2>上传文件</h2>
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="选择或拖入合同文件">
+        <p><strong>点击选择</strong> 或把合同文件拖到这里</p>
+        <p class="muted">支持 JPG / PNG / WEBP 图片与 PDF 文件，扫描件会进行文字识别</p>
+        <div id="fileName" class="file-name" hidden></div>
+      </div>
+      <input id="fileInput" type="file" accept="application/pdf,image/*" hidden>
+      <div class="row">
+        <button id="submitBtn" class="btn primary large" type="button" disabled>开始审查</button>
+        <span id="uploadStatus" class="muted"></span>
+      </div>
+      <p id="uploadError" class="error" hidden></p>
+      <p class="hint">文件仅用于本次审查，可在扩展侧边栏或报告页删除；请勿上传与审查无关的个人信息。</p>
+    </section>
+
+    <section class="card" id="pairCard">
+      <h2>扩展配对码</h2>
+      <p class="hint">在浏览器扩展侧边栏粘贴本配对码即可完成配对登录，扩展与网页共用同一登录状态。</p>
+      <div class="row">
+        <button id="pairBtn" class="btn" type="button">生成扩展配对码</button>
+      </div>
+      <div id="pairResult" hidden>
+        <div id="pairCode" class="pair-code"></div>
+        <p id="pairExpiry" class="muted"></p>
+        <p class="hint">打开扩展侧边栏 → 在“配对码登录”中输入上述配对码 → 点击“配对”。</p>
+      </div>
+      <p id="pairError" class="error" hidden></p>
+    </section>
+
+    <div class="steps">
+      <div class="step"><b>1. 上传或本地提取</b>网页上传图片/扫描件；扩展阅读页在本地用 pdf.js 提取文本与页码。</div>
+      <div class="step"><b>2. 查看风险清单</b>按高/中/低列出风险条款、原文摘录、理由与修改建议。</div>
+      <div class="step"><b>3. 按需解锁完整报告</b>免费查看 1 条高风险，其余条目通过收银台兑换码解锁。</div>
+    </div>
+    <p class="footnote">辅助参考，不构成法律意见。本工具不承诺审查结果或任何争议处理结果。</p>
+  </main>
+  <script src="/assets/config.js"></script>
+  <script type="module" src="/assets/upload.js"></script>
+</body>
+</html>
