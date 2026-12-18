@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>合同阅读页 - 合同避坑审查</title>
+  <link rel="icon" href="assets/icon48.png">
+  <link rel="stylesheet" href="reader.css">
+</head>
+<body>
+  <!-- 顶部固定免责声明 -->
+  <div class="disclaimer">辅助参考，不构成法律意见</div>
+
+  <header class="toolbar">
+    <div class="toolbar-row">
+      <strong class="brand">合同避坑审查</strong>
+      <button id="chooseBtn" class="btn primary" type="button">选择 PDF 文件</button>
+      <button id="resubmitBtn" class="btn" type="button" disabled>重新提交审查</button>
+      <button id="sidebarBtn" class="btn" type="button">打开风险侧边栏</button>
+      <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden>
+      <span id="jobBadge" class="badge" hidden></span>
+    </div>
+    <div class="toolbar-row">
+      <span id="status" class="status">请选择或拖入合同 PDF，文本仅在本地提取后提交。</span>
+    </div>
+  </header>
+
+  <main id="pages" class="pages">
+    <section id="emptyState" class="empty-state">
+      <div class="drop-card" id="dropCard">
+        <h1>拖入合同 PDF 开始审查</h1>
+        <p>支持文本型 PDF，本地使用 pdf.js 提取文本并附带页码，再提交到审查服务。</p>
+        <p class="muted">如果是图片或扫描件 PDF，请前往网页端上传（支持 OCR）。</p>
+        <p class="muted">本工具仅提供条款风险提示，辅助参考，不构成法律意见。</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="dropOverlay" class="drop-overlay" hidden>松开鼠标，读取 PDF</div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="reader.js"></script>
+</body>
+</html>

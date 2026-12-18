@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>隐私政策 - 合同避坑审查</title>
+  <link rel="icon" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body data-page="privacy">
+  <div id="chrome"></div>
+  <main class="container narrow prose">
+    <h1>隐私政策</h1>
+    <p class="muted">更新日期：2026年12月</p>
+    <p>我们只收集为提供“合同条款风险提示”所必需的最少信息，不收集与审查无关的数据。本工具输出为辅助参考，不构成法律意见。</p>
+
+    <h2>1. 我们处理哪些信息</h2>
+    <ul>
+      <li><strong>你主动提交的合同内容：</strong>通过扩展阅读页在本地使用 pdf.js 提取的文本与页码，或你在网页端上传的 PDF / 图片。仅用于生成本次审查报告。</li>
+      <li><strong>登录与配对信息：</strong>一次性配对码及配对后生成的设备 token，用于识别你的审查任务与解锁状态。</li>
+      <li><strong>最小化埋点事件：</strong>如 install、web_open、upload、report、paywall、pay 等事件名称、时间与 UTM 渠道参数，用于了解功能使用情况；不包含合同原文、不记录 IP 或支付账户信息。</li>
+    </ul>
+
+    <h2>2. 我们如何使用信息</h2>
+    <ul>
+      <li>解析合同文本并生成风险清单（高风险 / 中风险 / 低风险条目及修改建议）。</li>
+      <li>保存任务状态，以便你在扩展侧边栏或网页报告页查看审查结果。</li>
+      <li>校验兑换码并记录本次报告的解锁状态。</li>
+    </ul>
+
+    <h2>3. 本地处理与存储</h2>
+    <ul>
+      <li>扩展使用本地打包的 pdf.js 读取 PDF，不加载远程代码或第三方 CDN 脚本。</li>
+      <li>扩展仅申请 storage、sidePanel、activeTab 权限，不读取你未主动选择的文件或浏览记录。</li>
+      <li>登录凭证、配置与当前任务标识保存在浏览器本地存储；网页端仅保存最小必要的会话状态。</li>
+    </ul>
+
+    <h2>4. 删除与保留</h2>
+    <ul>
+      <li>你可以在扩展侧边栏或网页报告页“一键删除”本次审查任务，后端会删除对应任务与报告数据。</li>
+      <li>未解锁报告仅展示 1 条高风险条款摘要，其余条目内容不会下发到前端。</li>
+    </ul>
+
+    <h2>5. 我们不做的事</h2>
+    <ul>
+      <li>不收集身份证号、银行卡号、支付账户等与合同审查无关的个人信息。</li>
+      <li>不向你承诺审查结果、纠纷处理结果或任何收益。</li>
+      <li>不将你的合同内容用于与本次审查无关的用途。</li>
+    </ul>
+
+    <h2>6. 联系我们</h2>
+    <p>如对本隐私政策或数据处理有疑问，请通过你获取本服务的渠道联系我们。</p>
+    <p class="footnote">辅助参考，不构成法律意见。</p>
+  </main>
+  <script src="/assets/config.js"></script>
+  <script type="module" src="/assets/page.js"></script>
+</body>
+</html>

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>合同避坑审查 - 风险清单</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <!-- 顶部固定免责声明（需求要求） -->
+  <div class="disclaimer">辅助参考，不构成法律意见</div>
+
+  <header class="topbar">
+    <div class="brand-block">
+      <strong>合同避坑审查</strong>
+      <span id="jobChip" class="chip" hidden></span>
+    </div>
+    <div class="top-actions">
+      <button id="openReaderBtn" class="btn small" type="button">阅读页</button>
+      <button id="settingsToggle" class="btn small" type="button">设置</button>
+    </div>
+  </header>
+
+  <!-- 设置面板 -->
+  <section id="settingsPanel" class="card settings" hidden>
+    <label class="field">
+      <span>后端 API 地址</span>
+      <input id="apiBaseInput" type="url" placeholder="http://localhost:8000" autocomplete="off">
+    </label>
+    <label class="field">
+      <span>网页地址（收银台/配对码）</span>
+      <input id="webBaseInput" type="url" placeholder="http://localhost:5173" autocomplete="off">
+    </label>
+    <label class="check">
+      <input id="mockToggle" type="checkbox">
+      <span>离线演示模式（Mock，不请求后端）</span>
+    </label>
+    <p class="hint">自定义后端需具备对应主机权限或由后端允许跨域；默认仅内置 localhost:8000。</p>
+    <div class="row">
+      <button id="saveSettingsBtn" class="btn primary small" type="button">保存设置</button>
+      <span id="settingsMsg" class="mini"></span>
+    </div>
+  </section>
+
+  <!-- 配对登录 -->
+  <section id="authPanel" class="card auth">
+    <div id="authLoggedOut">
+      <h2>配对码登录</h2>
+      <p class="hint">在网页端生成一次性配对码，粘贴到下方换取本扩展的登录凭证。</p>
+      <div class="row">
+        <input id="pairCodeInput" class="grow" type="text" placeholder="例如 MOCK-123456" autocomplete="off">
+        <button id="pairBtn" class="btn primary small" type="button">配对</button>
+      </div>
+      <p id="pairError" class="error" hidden></p>
+      <button id="openWebBtn" class="link-btn" type="button">打开网页端生成配对码 →</button>
+    </div>
+    <div id="authLoggedIn" hidden>
+      <div class="row space-between">
+        <span class="ok">已配对登录</span>
+        <button id="logoutBtn" class="link-btn" type="button">退出配对</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 主内容区 -->
+  <main id="main">
+    <section id="emptyPanel" class="card empty">
+      <p>还没有审查任务。</p>
+      <p class="hint">在阅读页选择或拖入合同 PDF，本地提取文本并提交后会在这里显示风险清单。</p>
+      <div class="row">
+        <button id="openReaderBtn2" class="btn primary" type="button">打开阅读页</button>
+        <button id="submitDocBtn" class="btn" type="button" hidden>提交当前已提取文档</button>
+      </div>
+    </section>
+
+    <section id="jobPanel" hidden>
+      <div class="card job-head">
+        <div class="job-title">
+          <strong id="jobFilename">审查任务</strong>
+          <span id="jobIdText" class="mini"></span>
+        </div>
+        <div class="row">
+          <button id="refreshBtn" class="btn small" type="button">刷新</button>
+          <button id="deleteBtn" class="btn small danger" type="button">一键删除</button>
+        </div>
+      </div>
+
+      <div id="statusCard" class="card status-card">
+        <div id="statusText">加载中…</div>
+        <div id="statusError" class="error" hidden></div>
+        <button id="retryBtn" class="btn small" type="button" hidden>重试</button>
+      </div>
+
+      <div id="reportPanel" hidden>
+        <div id="summaryRow" class="summary-row"></div>
+
+        <div id="lockedBanner" class="card locked-banner" hidden>
+          <div class="locked-title">🔒 完整报告未解锁</div>
+          <p class="hint">免费仅展示 1 条高风险条款，其余 <strong id="lockedTotal">0</strong> 条风险已锁定。</p>
+          <div class="row">
+            <button id="openCheckoutBtn" class="btn primary small" type="button">去收银台解锁</button>
+            <button id="inlineRedeemToggle" class="btn small" type="button">输入兑换码</button>
+          </div>
+          <div id="inlineRedeemBox" class="row" hidden>
+            <input id="redeemInput" class="grow" type="text" placeholder="输入兑换码" autocomplete="off">
+            <button id="redeemBtn" class="btn primary small" type="button">解锁</button>
+          </div>
+          <p id="redeemError" class="error" hidden></p>
+          <p id="mockRedeemHint" class="hint" hidden>演示模式可用兑换码：MOCK-PAY</p>
+        </div>
+
+        <div id="unlockBanner" class="card unlock-banner" hidden>✓ 已解锁完整报告</div>
+
+        <div id="riskList" class="risk-list"></div>
+        <p id="noRisks" class="card empty" hidden>未发现明显风险条款。结果仅供辅助参考，不构成法律意见。</p>
+        <p class="footnote">结果基于规则提示，辅助参考，不构成法律意见；请结合实际情况谨慎决策。</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

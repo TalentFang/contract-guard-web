@@ -1,0 +1,214 @@
+/* global chrome */
+// 扩展内置 Mock 后端：本地模拟配对、任务、报告（锁定/解锁）与删除，用于无后端演示。
+const STATE_KEY = 'cg_mock_v1';
+
+const RULES = [
+  { rule_id: 'mock-liquidated-damages', level: 'high', keywords: ['违约金'], title: '违约金条款偏高',
+    reason: '违约金金额或计算方式可能明显高于实际损失，责任上限与触发条件不清晰。',
+    fix: '建议将违约金限定为实际损失的合理比例，并明确适用情形与上限。' },
+  { rule_id: 'mock-unilateral-termination', level: 'high', keywords: ['单方解除', '单方面解除', '随时解除', '有权解除'], title: '单方解除权不对等',
+    reason: '一方可在较宽条件下单方解除合同，可能使另一方承担已投入成本与预期损失。',
+    fix: '建议增加解除条件与提前通知期限，并约定解除后的费用结算方式。' },
+  { rule_id: 'mock-auto-renewal', level: 'high', keywords: ['自动续约', '自动续期', '自动延长'], title: '自动续约条款',
+    reason: '合同到期后可能自动续期，未及时提出异议会被动延长合作期限。',
+    fix: '建议明确续约需双方书面确认，或设置明确的提前异议窗口与提醒方式。' },
+  { rule_id: 'mock-broad-disclaimer', level: 'medium', keywords: ['概不负责', '免除责任', '不承担任何责任', '免责'], title: '免责范围过宽',
+    reason: '笼统免除一方责任可能排除对方主要权利，责任边界不够均衡。',
+    fix: '建议限缩免责情形，保留因故意或重大过失造成损失的责任。' },
+  { rule_id: 'mock-jurisdiction', level: 'medium', keywords: ['管辖', '仲裁'], title: '争议解决条款需确认',
+    reason: '争议管辖地或仲裁机构可能远离己方所在地，增加维权成本。',
+    fix: '建议优先选择己方所在地法院或明确、可执行的仲裁机构。' },
+  { rule_id: 'mock-deposit', level: 'medium', keywords: ['不予退还', '不退', '定金'], title: '定金/费用退还限制',
+    reason: '已付款项在多种情形下不予退还，可能加重付款方风险。',
+    fix: '建议按履行进度约定退款比例，并区分双方违约情形分别处理。' },
+  { rule_id: 'mock-force-majeure', level: 'low', keywords: ['不可抗力'], title: '不可抗力条款',
+    reason: '不可抗力定义与通知、证明义务不够明确，可能引发争议。',
+    fix: '建议补充通知时限、证明文件要求及合同顺延或解除规则。' },
+  { rule_id: 'mock-notice', level: 'low', keywords: ['书面通知', '通知方式'], title: '通知与送达条款',
+    reason: '通知方式与送达生效时点约定不完整，可能影响权利行使。',
+    fix: '建议列明有效通知方式、收件信息及视为送达的时间。' },
+];
+
+async function loadState() {
+  const stored = await chrome.storage.local.get([STATE_KEY]);
+  return stored[STATE_KEY] || { jobs: {}, seq: 0 };
+}
+
+async function saveState(state) {
+  await chrome.storage.local.set({ [STATE_KEY]: state });
+}
+
+function fail(status, message) {
+  const err = new Error(message);
+  err.status = status;
+  throw err;
+}
+
+// 截取命中关键词所在句子作为原文摘录。
+function extractQuote(text, keyword) {
+  const idx = text.indexOf(keyword);
+  if (idx < 0) return '';
+  const stop = /[。！？；\n]/;
+  let start = idx;
+  while (start > 0 && idx - start < 80 && !stop.test(text[start - 1])) start--;
+  let end = idx + keyword.length;
+  while (end < text.length && end - idx < 120 && !stop.test(text[end])) end++;
+  if (end < text.length && stop.test(text[end])) end++;
+  return text.slice(start, end).trim();
+}
+
+function buildRiskList(blocks) {
+  const risks = [];
+  const seen = new Set();
+  for (const rule of RULES) {
+    let matched = null;
+    for (let i = 0; i < blocks.length && !matched; i++) {
+      const text = String(blocks[i].text || '');
+      for (const kw of rule.keywords) {
+        if (text.includes(kw)) {
+          matched = { text, kw, page_no: Number(blocks[i].page_no) || i + 1 };
+          break;
+        }
+      }
+    }
+    if (!matched) continue;
+    const quote = extractQuote(matched.text, matched.kw);
+    if (!quote || seen.has(quote)) continue;
+    seen.add(quote);
+    risks.push({
+      id: `${rule.rule_id}-${risks.length + 1}`,
+      rule_id: rule.rule_id,
+      level: rule.level,
+      title: rule.title,
+      quote,
+      page_no: matched.page_no,
+      reason: rule.reason,
+      fix: rule.fix,
+    });
+  }
+  // 按高→中→低排序，保持稳定。
+  const order = { high: 0, medium: 1, low: 2 };
+  risks.sort((a, b) => order[a.level] - order[b.level]);
+  return risks;
+}
+
+function summarize(risks) {
+  return {
+    total_risks: risks.length,
+    high: risks.filter((r) => r.level === 'high').length,
+    medium: risks.filter((r) => r.level === 'medium').length,
+    low: risks.filter((r) => r.level === 'low').length,
+  };
+}
+
+// 未解锁只保留 1 条完整风险（优先高风险），其余清空内容并标 locked。
+function buildReport(job) {
+  const all = job.risks;
+  const summary = summarize(all);
+  if (job.unlocked) {
+    return { summary, unlocked: true, risks: all.map((r) => ({ ...r, locked: false })) };
+  }
+  const fullIndex = Math.max(0, all.findIndex((r) => r.level === 'high'));
+  const risks = all.length
+    ? all.map((r, i) => (i === fullIndex
+      ? { ...r, locked: false }
+      : { ...r, title: '', quote: '', reason: '', fix: '', locked: true }))
+    : [];
+  return { summary, unlocked: false, risks };
+}
+
+export async function mockHandle(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const state = await loadState();
+  const now = Date.now();
+
+  if (path === '/api/v1/health') return { ok: true };
+
+  if (path === '/api/v1/auth/pair-code' && method === 'POST') {
+    const code = `MOCK-${String(Math.floor(100000 + Math.random() * 900000))}`;
+    state.pairCodes = state.pairCodes || {};
+    state.pairCodes[code] = now + 10 * 60 * 1000;
+    await saveState(state);
+    return { code, expires_at: new Date(now + 10 * 60 * 1000).toISOString() };
+  }
+
+  if (path === '/api/v1/auth/pair' && method === 'POST') {
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : (options.body || {});
+    const code = String(body.code || '').trim();
+    if (code.length < 4) fail(400, '配对码格式不正确');
+    // Mock 模式允许任意 4 位以上配对码（Web 演示码与扩展本地演示不共享存储）。
+    return { token: `mock-token-${Math.random().toString(36).slice(2, 12)}`, user_id: 'mock-user' };
+  }
+
+  if (path === '/api/v1/jobs' && method === 'POST') {
+    let payload;
+    const raw = options.body;
+    if (raw instanceof FormData) {
+      const textPayload = raw.get('text_payload');
+      if (typeof textPayload === 'string') {
+        try { payload = JSON.parse(textPayload); } catch { payload = null; }
+      }
+      if (!payload) {
+        // 网页上传文件：Mock 使用示例条款生成演示报告。
+        const file = raw.get('file');
+        payload = {
+          filename: (file && file.name) || '合同扫描件',
+          blocks: [
+            { page_no: 1, text: '甲方应于合同签订后支付费用。若甲方逾期，应按合同总额的百分之三十支付违约金。' },
+            { page_no: 2, text: '合同到期后自动续期一年。甲方有权随时单方解除本合同，乙方概不负责已产生的损失。' },
+            { page_no: 3, text: '因不可抗力导致不能履行的，双方应书面通知对方；争议由合同签订地法院管辖。' },
+          ],
+        };
+      }
+    } else if (raw && typeof raw === 'object') {
+      payload = raw.payload || raw;
+    }
+    if (!payload || !Array.isArray(payload.blocks)) fail(400, '缺少 text_payload.blocks');
+    state.seq += 1;
+    const id = `mock_${now.toString(36)}_${state.seq}`;
+    const risks = buildRiskList(payload.blocks);
+    state.jobs[id] = {
+      id,
+      filename: payload.filename || '未命名合同',
+      status: 'reviewing',
+      createdAt: now,
+      unlocked: false,
+      risks,
+    };
+    await saveState(state);
+    return { job_id: id, status: 'queued' };
+  }
+
+  const jobMatch = path.match(/^\/api\/v1\/jobs\/([^/]+)$/);
+  if (jobMatch) {
+    const job = state.jobs[jobMatch[1]];
+    if (!job) fail(404, '任务不存在或已删除');
+    if (method === 'DELETE') {
+      delete state.jobs[job.id];
+      await saveState(state);
+      return { deleted: true };
+    }
+    if (method === 'GET') {
+      // 模拟短暂解析过程，便于验证前端轮询。
+      if (now - job.createdAt < 600) {
+        return { id: job.id, status: 'reviewing' };
+      }
+      return { id: job.id, status: 'done', report: buildReport(job) };
+    }
+  }
+
+  const redeemMatch = path.match(/^\/api\/v1\/jobs\/([^/]+)\/redeem$/);
+  if (redeemMatch && method === 'POST') {
+    const job = state.jobs[redeemMatch[1]];
+    if (!job) fail(404, '任务不存在或已删除');
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : (options.body || {});
+    const code = String(body.code || '').trim().toUpperCase();
+    const valid = ['MOCK-PAY', 'MOCK-UNLOCK', 'CG-MOCK'].includes(code) || /^MOCK-[A-Z0-9]{4,}$/.test(code);
+    if (!valid) fail(400, '兑换码无效或已被使用');
+    job.unlocked = true;
+    await saveState(state);
+    return { unlocked: true };
+  }
+
+  fail(404, `Mock 未实现该接口: ${method} ${path}`);
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>解锁完整报告 - 合同避坑审查</title>
+  <link rel="icon" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body data-page="checkout">
+  <div id="chrome"></div>
+  <main class="container narrow">
+    <h1>解锁完整报告</h1>
+    <p class="muted">当前任务：<span id="jobIdText">—</span>　<a id="backToReport" href="/upload">返回报告</a></p>
+
+    <div id="noJobBox" class="card" hidden>
+      <p>未指定要解锁的审查任务。</p>
+      <a class="btn primary" href="/upload">先去上传合同</a>
+    </div>
+
+    <div id="checkoutBody">
+      <div class="checkout-grid">
+        <section class="card">
+          <h2><span class="step-num">1</span>扫码支付</h2>
+          <div class="qr-box">
+            <img id="paymentQr" src="/assets/payment-qr.svg" alt="收款码">
+            <p class="hint" id="paymentHint">请使用对应 App 扫码支付，支付完成后获取兑换码。</p>
+          </div>
+          <p class="hint">收款码仅用于展示，支付与兑换码发放由人工/活动渠道完成；本页面不会自动扣款或收集支付账户信息。</p>
+        </section>
+
+        <section class="card">
+          <h2><span class="step-num">2</span>输入兑换码解锁</h2>
+          <p class="hint">输入你获得的兑换码，解锁本次审查报告的全部风险条目。</p>
+          <div class="row">
+            <input id="redeemInput" class="grow" type="text" placeholder="请输入兑换码" autocomplete="off">
+            <button id="redeemBtn" class="btn primary" type="button">立即解锁</button>
+          </div>
+          <p id="mockHint" class="hint" hidden>演示模式可用兑换码：<strong>MOCK-PAY</strong></p>
+          <p id="redeemError" class="error" hidden></p>
+          <div id="redeemSuccess" class="success-box" hidden>
+            <strong>解锁成功！</strong>
+            <p>完整报告已解锁，<a id="reportLink" href="/upload">前往查看完整报告</a>。</p>
+          </div>
+        </section>
+      </div>
+      <p class="footnote">辅助参考，不构成法律意见。兑换码仅用于解锁本次报告，不承诺审查结论或处理结果。</p>
+    </div>
+  </main>
+  <script src="/assets/config.js"></script>
+  <script type="module" src="/assets/checkout.js"></script>
+</body>
+</html>
