@@ -23,3 +23,7 @@
 - Web `web/`：`/upload`（图片/扫描 PDF）、`/report/{id}`（完整报告，可打印）、`/checkout`（收款码+兑换码解锁）、隐私政策页；与扩展共用 token/entitlement；UTM 记录 `install→web_open→upload→report→paywall→pay` 事件（最小化，先控制台/后端打点）。
 - 文案避免「法律意见/胜诉」；不承诺结果。
 - 完成后本地 git commit（不 push），回报：如何加载扩展、如何起 Web、已实现/未实现项。
+
+## 补充（小程序入口，2026-12-18）
+- `POST /api/v1/auth/wx-login` body `{code}`（小程序 `wx.login` 的 code）→ `{token, user_id}`。后端配置了 WX_APPID/WX_SECRET 就调微信 code2session；未配置时 dev 回落：任意非空 code 生成/复用测试用户并返回 token。
+- 小程序上传用 `POST /api/v1/jobs` multipart `file`（PDF 或图片，可重复多个），轮询 `GET /api/v1/jobs/{id}`，兑换码/删除接口同上。
