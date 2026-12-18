@@ -1,0 +1,25 @@
+# 合同避坑审查 — 前端仓库（extension + web）
+
+后端仓库：`/Users/fangkun/code/independent_develop/contract-guard`（FastAPI）。
+本仓库只放浏览器扩展（MV3，Edge/Chrome 同包）与 Web 页（上传/报告/收银台/隐私政策）。
+
+## API 契约 v1（默认 base `http://localhost:8000`，可用 config 覆盖）
+- `GET /api/v1/health` → `{ok: true}`
+- `POST /api/v1/auth/pair-code` → `{code, expires_at}`（Web 端生成一次性配对码）
+- `POST /api/v1/auth/pair` body `{code}` → `{token, user_id}`（扩展内粘贴配对码换 token）
+- `POST /api/v1/jobs`（multipart/form-data）：
+  - `text_payload`：扩展 pdf.js 本地抽取的 JSON 字符串 `{blocks:[{page_no, text}], filename}`（扩展主路径）
+  - 或 `file`：PDF/图片二进制（Web 上传/扫描件路径）
+  → 202 `{job_id, status:"queued"}`
+- `GET /api/v1/jobs/{job_id}` → `{id, status: queued|parsing|reviewing|done|failed, error?, report?}`
+  - `report = {summary:{total_risks, high, medium, low}, unlocked, risks:[{id, rule_id, level: high|medium|low, title, quote, page_no, reason, fix}]}`
+  - 未解锁时后端只返回 1 条高风险完整内容，其余 risk 的 quote/reason/fix 为空并标 `locked:true`（前端据此显示模糊/锁定）
+- `POST /api/v1/jobs/{job_id}/redeem` body `{code}` → `{unlocked: true}`
+- `DELETE /api/v1/jobs/{job_id}` → `{deleted: true}`
+- 后续可选：`GET /api/v1/jobs/{job_id}/export?format=md|docx`
+
+## 前端要求（MVP）
+- 扩展 `extension/`：MV3；权限仅 `storage`、`sidePanel`、`activeTab`；不申请 `<all_urls>` 与 `file://`；pdf.js 本地打包（禁远程代码/CDN）；扩展内置 pdf.js 阅读页（文件选择/拖拽）本地抽文本带 page_no → 发 text_payload；sidePanel 展示风险清单（高/中/低、页码、摘录、理由、改法），免费 1 条+其余锁定；点击条目向阅读页发消息按 quote 归一化匹配→跳页高亮；配对码登录；一键删除；顶部固定「辅助参考，不构成法律意见」。
+- Web `web/`：`/upload`（图片/扫描 PDF）、`/report/{id}`（完整报告，可打印）、`/checkout`（收款码+兑换码解锁）、隐私政策页；与扩展共用 token/entitlement；UTM 记录 `install→web_open→upload→report→paywall→pay` 事件（最小化，先控制台/后端打点）。
+- 文案避免「法律意见/胜诉」；不承诺结果。
+- 完成后本地 git commit（不 push），回报：如何加载扩展、如何起 Web、已实现/未实现项。
