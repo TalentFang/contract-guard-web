@@ -31,12 +31,12 @@
 
         <section class="card">
           <h2><span class="step-num">2</span>输入兑换码解锁</h2>
-          <p class="hint">输入你获得的兑换码，解锁本次审查报告的全部风险条目。</p>
+          <p class="hint">输入你获得的兑换码（以 CG- 开头），解锁本次审查报告的全部风险条目；兑换码不是扩展配对码。</p>
           <div class="row">
-            <input id="redeemInput" class="grow" type="text" placeholder="请输入兑换码" autocomplete="off">
+            <input id="redeemInput" class="grow" type="text" placeholder="请输入 CG- 开头的兑换码" autocomplete="off">
             <button id="redeemBtn" class="btn primary" type="button">立即解锁</button>
           </div>
-          <p id="mockHint" class="hint" hidden>演示模式可用兑换码：<strong>MOCK-PAY</strong></p>
+          <p id="mockHint" class="hint" hidden>演示模式可用兑换码：<strong>CG-MOCK</strong></p>
           <p id="redeemError" class="error" hidden></p>
           <div id="redeemSuccess" class="success-box" hidden>
             <strong>解锁成功！</strong>

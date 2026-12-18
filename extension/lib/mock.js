@@ -31,7 +31,7 @@ const RULES = [
 
 async function loadState() {
   const stored = await chrome.storage.local.get([STATE_KEY]);
-  return stored[STATE_KEY] || { jobs: {}, seq: 0 };
+  return stored[STATE_KEY] || { jobs: {}, pairCodes: {}, seq: 0 };
 }
 
 async function saveState(state) {
@@ -42,6 +42,13 @@ function fail(status, message) {
   const err = new Error(message);
   err.status = status;
   throw err;
+}
+
+// 生成 8 位十六进制配对码，与后端契约格式保持一致。
+function randomHex8() {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 // 截取命中关键词所在句子作为原文摘录。
@@ -125,11 +132,13 @@ export async function mockHandle(path, options = {}) {
   if (path === '/api/v1/health') return { ok: true };
 
   if (path === '/api/v1/auth/pair-code' && method === 'POST') {
-    const code = `MOCK-${String(Math.floor(100000 + Math.random() * 900000))}`;
+    const code = randomHex8();
+    const token = `mock-token-${Math.random().toString(36).slice(2, 12)}`;
+    const userId = 'mock-user';
     state.pairCodes = state.pairCodes || {};
-    state.pairCodes[code] = now + 10 * 60 * 1000;
+    state.pairCodes[code] = { expiresAt: now + 10 * 60 * 1000, token, userId };
     await saveState(state);
-    return { code, expires_at: new Date(now + 10 * 60 * 1000).toISOString() };
+    return { code, expires_at: new Date(now + 10 * 60 * 1000).toISOString(), token, user_id: userId };
   }
 
   if (path === '/api/v1/auth/pair' && method === 'POST') {
@@ -203,7 +212,8 @@ export async function mockHandle(path, options = {}) {
     if (!job) fail(404, '任务不存在或已删除');
     const body = typeof options.body === 'string' ? JSON.parse(options.body) : (options.body || {});
     const code = String(body.code || '').trim().toUpperCase();
-    const valid = ['MOCK-PAY', 'MOCK-UNLOCK', 'CG-MOCK'].includes(code) || /^MOCK-[A-Z0-9]{4,}$/.test(code);
+    // 兑换码统一以 CG- 开头，与 8 位十六进制配对码区分。
+    const valid = code === 'CG-MOCK' || /^CG-[A-Z0-9-]{4,}$/.test(code);
     if (!valid) fail(400, '兑换码无效或已被使用');
     job.unlocked = true;
     await saveState(state);

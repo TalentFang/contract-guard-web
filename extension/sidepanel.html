@@ -46,9 +46,9 @@
   <section id="authPanel" class="card auth">
     <div id="authLoggedOut">
       <h2>配对码登录</h2>
-      <p class="hint">在网页端生成一次性配对码，粘贴到下方换取本扩展的登录凭证。</p>
+      <p class="hint">在网页端生成一次性配对码（8 位十六进制），粘贴到下方换取本扩展的登录凭证；配对码不是解锁兑换码（兑换码以 CG- 开头）。</p>
       <div class="row">
-        <input id="pairCodeInput" class="grow" type="text" placeholder="例如 MOCK-123456" autocomplete="off">
+        <input id="pairCodeInput" class="grow" type="text" placeholder="例如 3f9a2c7e" autocomplete="off">
         <button id="pairBtn" class="btn primary small" type="button">配对</button>
       </div>
       <p id="pairError" class="error" hidden></p>
@@ -102,11 +102,11 @@
             <button id="inlineRedeemToggle" class="btn small" type="button">输入兑换码</button>
           </div>
           <div id="inlineRedeemBox" class="row" hidden>
-            <input id="redeemInput" class="grow" type="text" placeholder="输入兑换码" autocomplete="off">
+            <input id="redeemInput" class="grow" type="text" placeholder="输入 CG- 开头的兑换码" autocomplete="off">
             <button id="redeemBtn" class="btn primary small" type="button">解锁</button>
           </div>
           <p id="redeemError" class="error" hidden></p>
-          <p id="mockRedeemHint" class="hint" hidden>演示模式可用兑换码：MOCK-PAY</p>
+          <p id="mockRedeemHint" class="hint" hidden>演示模式可用兑换码：CG-MOCK</p>
         </div>
 
         <div id="unlockBanner" class="card unlock-banner" hidden>✓ 已解锁完整报告</div>

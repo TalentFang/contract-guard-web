@@ -5,7 +5,7 @@
 
 ## API 契约 v1（默认 base `http://localhost:8000`，可用 config 覆盖）
 - `GET /api/v1/health` → `{ok: true}`
-- `POST /api/v1/auth/pair-code` → `{code, expires_at}`（Web 端生成一次性配对码）
+- `POST /api/v1/auth/pair-code` → `{code, expires_at, token, user_id}`（Web 端生成一次性配对码，配对码为 8 位十六进制；同时返回 token/user_id，Web 保存后用于后续请求的 `Authorization: Bearer <token>`）
 - `POST /api/v1/auth/pair` body `{code}` → `{token, user_id}`（扩展内粘贴配对码换 token）
 - `POST /api/v1/jobs`（multipart/form-data）：
   - `text_payload`：扩展 pdf.js 本地抽取的 JSON 字符串 `{blocks:[{page_no, text}], filename}`（扩展主路径）

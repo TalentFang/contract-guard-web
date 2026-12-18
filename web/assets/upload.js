@@ -1,5 +1,5 @@
 // 上传页逻辑：选择/拖拽合同文件并创建审查任务；同时提供扩展配对码生成。
-import { initSession } from './session.js';
+import { initSession, setToken } from './session.js';
 import { mountChrome, showError } from './ui.js';
 import { createJobFromFile, createPairCode } from './api.js';
 import { track, trackWebOpenOnce } from './analytics.js';
@@ -122,6 +122,9 @@ document.getElementById('pairBtn').addEventListener('click', async () => {
   try {
     const res = await createPairCode();
     if (!res || !res.code) throw new Error('后端未返回配对码');
+    if (!res.token) throw new Error('后端未返回登录凭证 token，请确认后端已按 API.md 更新');
+    // 配对码接口同时返回 Web 端 token/user_id，保存后后续上传/报告/解锁/删除请求都会带 Bearer token。
+    setToken(res.token, res.user_id || '');
     clearInterval(pairTimer);
     pairCodeEl.textContent = res.code;
     pairResult.hidden = false;
