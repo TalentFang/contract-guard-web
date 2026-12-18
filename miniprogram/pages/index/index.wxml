@@ -1,0 +1,50 @@
+<view class="page page-with-footer">
+  <!-- 顶部介绍 -->
+  <view class="hero">
+    <view class="hero-title">签合同前，先看清风险</view>
+    <view class="hero-sub">上传合同 PDF 或照片，逐条标出高风险、中风险、低风险条款，附原文页码、理由与修改建议。</view>
+    <view class="hero-tag" wx:if="{{useMock}}">演示模式（本地 Mock 数据）</view>
+  </view>
+
+  <!-- 用途说明 -->
+  <view class="card">
+    <view class="card-title">能帮你做什么</view>
+    <view class="step-row"><text class="step-num">1</text><text class="step-text">拍照或选择 PDF 上传合同（支持多张图片）</text></view>
+    <view class="step-row"><text class="step-num">2</text><text class="step-text">系统解析并逐条审查条款风险</text></view>
+    <view class="step-row"><text class="step-num">3</text><text class="step-text">免费查看 1 条高风险完整内容，输入兑换码解锁全部</text></view>
+  </view>
+
+  <!-- 免费额度提示 -->
+  <view class="card quota-card">
+    <view class="quota-title">免费额度</view>
+    <view class="quota-text">免费版可查看 <text class="quota-strong">1 条高风险</text> 的完整摘录、理由与改法；其余风险以锁定占位展示，解锁后可查看全部。</view>
+    <view class="quota-sub">不承诺审查结果，不提供法律意见。</view>
+  </view>
+
+  <!-- 隐私提醒 -->
+  <view class="notice">
+    隐私提醒：上传前请用涂黑、裁剪等方式遮挡身份证号、手机号、门牌号、签名等敏感信息。本小程序不会索取通讯录、相册全量权限。
+  </view>
+
+  <!-- 主入口按钮 -->
+  <view class="actions">
+    <button class="btn-primary" bindtap="goUpload">上传合同开始审查</button>
+    <view class="btn-row">
+      <button class="btn-ghost" bindtap="goRedeem">输入兑换码</button>
+      <button class="btn-ghost" bindtap="goPrivacy">隐私政策</button>
+    </view>
+  </view>
+
+  <!-- 开发提示 -->
+  <view class="dev-hint" wx:if="{{!useMock}}">
+    当前接口：{{apiBase}}（真机调试需替换为 HTTPS 合法域名）
+  </view>
+
+  <!-- Mock 开关入口 -->
+  <view class="mock-switch" bindtap="toggleMock">
+    当前：{{useMock ? '演示模式（Mock）' : '连接后端'}} · 点击切换
+  </view>
+</view>
+
+<!-- 固定免责声明 -->
+<view class="footer-disclaimer">AI 辅助参考，不构成法律意见</view>

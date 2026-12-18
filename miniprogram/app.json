@@ -1,0 +1,19 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/upload/upload",
+    "pages/report/report",
+    "pages/redeem/redeem",
+    "pages/privacy/privacy"
+  ],
+  "window": {
+    "navigationBarTitleText": "合同避坑审查",
+    "navigationBarBackgroundColor": "#12356b",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f4f6fb",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

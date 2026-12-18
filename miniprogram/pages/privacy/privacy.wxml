@@ -1,0 +1,45 @@
+<view class="page privacy-page">
+  <view class="card">
+    <view class="card-title">合同避坑审查隐私政策</view>
+    <view class="muted">更新日期：{{updatedAt}}</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">一、我们收集什么</view>
+    <view class="p">1. 你主动上传的合同文件（PDF 或图片）及文件名称、大小。</view>
+    <view class="p">2. 微信登录标识（由 wx.login 获取的 code 换取的用户标识/token）。</view>
+    <view class="p">3. 基础使用记录：页面访问、上传/审查/解锁/删除等事件及来源参数（scene、UTM），用于统计与改进服务。</view>
+    <view class="p">我们不会索取通讯录、相册全量权限，也不会读取你未主动选择的文件。</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">二、信息用途</view>
+    <view class="p">上传的文件仅用于解析文本并生成合同风险提示报告；登录标识用于关联你的任务与解锁状态；埋点仅用于统计产品使用情况。</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">三、敏感信息提示</view>
+    <view class="p">上传前请用涂黑、裁剪等方式遮挡身份证号、手机号、门牌号、签名等敏感信息，降低个人信息泄露风险。</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">四、存储与删除</view>
+    <view class="p">报告页提供「一键删除」按钮，调用删除接口后，本次上传的文件与审查结果将从服务端清除且无法恢复。你也可以通过客服微信联系我们协助删除。</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">五、第三方服务</view>
+    <view class="p">登录使用微信开放能力；文件解析与审查由我们的后端服务完成；除法律法规要求外，不会向其他第三方提供你的文件内容。</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">六、免责声明</view>
+    <view class="p strong">AI 辅助参考，不构成法律意见。</view>
+    <view class="p">审查结果由算法生成，可能存在遗漏或误判，不承诺任何结果。涉及重大权益的合同，请咨询专业律师。</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">七、联系我们</view>
+    <view class="p">客服微信：<text class="wechat" bindtap="copyContact">{{customerWechat}}</text>（点击复制）</view>
+  </view>
+</view>

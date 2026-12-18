@@ -1,0 +1,72 @@
+<view class="page page-with-footer">
+  <!-- 隐私提醒 -->
+  <view class="notice">
+    上传前请用涂黑/裁剪方式遮挡：证件号、手机号、门牌号、签名等敏感信息。仅支持 PDF 或图片，单个不超过 {{maxFileMb || 20}}MB，最多 {{maxFiles}} 个。
+  </view>
+
+  <!-- 文件选择区 -->
+  <view class="card">
+    <view class="card-title">选择合同文件</view>
+    <view class="pick-row">
+      <button class="btn-ghost pick-btn" bindtap="chooseFile" disabled="{{uploading || submitting}}">选择 PDF / 文件</button>
+      <button class="btn-ghost pick-btn" bindtap="chooseImage" disabled="{{uploading || submitting}}">拍照 / 选图片</button>
+    </view>
+
+    <!-- 已选文件列表 -->
+    <view wx:if="{{files.length}}" class="file-list">
+      <view class="file-item" wx:for="{{files}}" wx:key="path">
+        <view class="file-icon {{item.type === 'pdf' ? 'icon-pdf' : 'icon-img'}}" bindtap="previewFile" data-index="{{index}}">
+          {{item.type === 'pdf' ? 'PDF' : 'IMG'}}
+        </view>
+        <view class="file-info" bindtap="previewFile" data-index="{{index}}">
+          <view class="file-name">{{item.name}}</view>
+          <view class="file-size">{{item.sizeText}}</view>
+        </view>
+        <view class="file-remove" wx:if="{{!uploading && !submitting}}" bindtap="removeFile" data-index="{{index}}">✕</view>
+      </view>
+    </view>
+    <view wx:else class="empty">还没有选择文件</view>
+  </view>
+
+  <!-- 上传进度 -->
+  <view wx:if="{{uploading}}" class="card">
+    <view class="card-title">正在上传</view>
+    <view class="progress-track">
+      <view class="progress-bar" style="width: {{uploadProgress}}%"></view>
+    </view>
+    <view class="muted progress-text">第 {{uploadIndex}} / {{files.length}} 个文件 · {{uploadProgress}}%</view>
+  </view>
+
+  <!-- 解析/审查中的状态 -->
+  <view wx:if="{{status && status !== 'done' && !error}}" class="card status-card">
+    <view class="spinner"></view>
+    <view class="status-text">{{statusText}}</view>
+    <view class="muted">任务状态：{{status}} · 请勿关闭页面</view>
+  </view>
+
+  <!-- 错误提示与重试 -->
+  <view wx:if="{{error}}" class="card error-card">
+    <view class="error-text">{{error}}</view>
+    <view class="btn-row">
+      <button wx:if="{{showRetry}}" class="btn-ghost" bindtap="retryPoll">重试查询</button>
+      <button wx:if="{{canRetryReport}}" class="btn-ghost" bindtap="openReport">查看报告页</button>
+      <button class="btn-ghost" bindtap="resetAll">重新选择</button>
+    </view>
+  </view>
+
+  <!-- 隐私确认勾选 -->
+  <view class="ack-row" wx:if="{{files.length && !submitting}}">
+    <view class="ack-box {{privacyAck ? 'ack-on' : ''}}" bindtap="togglePrivacyAck">{{privacyAck ? '✓' : ''}}</view>
+    <view class="ack-text" bindtap="togglePrivacyAck">我已涂黑证件号、电话、门牌号、签名等敏感信息</view>
+  </view>
+
+  <!-- 开始按钮 -->
+  <view class="submit-wrap">
+    <button class="btn-primary" bindtap="startUpload" disabled="{{submitting || !files.length}}">
+      {{submitting ? '处理中…' : (files.length ? '开始审查（' + files.length + ' 个文件）' : '开始审查')}}
+    </button>
+  </view>
+</view>
+
+<!-- 固定免责声明 -->
+<view class="footer-disclaimer">AI 辅助参考，不构成法律意见</view>

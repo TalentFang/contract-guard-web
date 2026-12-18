@@ -1,0 +1,126 @@
+<view class="page page-with-footer">
+  <!-- 加载中 -->
+  <view wx:if="{{loading}}" class="card center-card">
+    <view class="spinner"></view>
+    <view class="status-text">正在加载报告…</view>
+  </view>
+
+  <!-- 未完成：继续显示解析/审查中 -->
+  <view wx:elif="{{!finished && !error}}" class="card center-card">
+    <view class="spinner"></view>
+    <view class="status-text">{{statusText}}</view>
+    <view class="muted">任务状态：{{status}} · 完成后自动展示报告</view>
+    <button class="btn-ghost refresh-btn" bindtap="refreshReport">刷新</button>
+  </view>
+
+  <!-- 错误 -->
+  <view wx:elif="{{error && !finished}}" class="card error-card">
+    <view class="error-text">{{error}}</view>
+    <view class="btn-row">
+      <button class="btn-ghost" bindtap="refreshReport" wx:if="{{jobId}}">刷新重试</button>
+      <button class="btn-ghost" bindtap="goHome">返回首页</button>
+    </view>
+  </view>
+
+  <!-- 报告内容 -->
+  <block wx:elif="{{finished}}">
+    <!-- 总览 -->
+    <view class="summary-card">
+      <view class="summary-title">风险总览</view>
+      <view class="summary-grid">
+        <view class="summary-cell">
+          <view class="summary-num">{{summary.total_risks}}</view>
+          <view class="summary-label">总风险数</view>
+        </view>
+        <view class="summary-cell">
+          <view class="summary-num num-high">{{summary.high}}</view>
+          <view class="summary-label">高风险</view>
+        </view>
+        <view class="summary-cell">
+          <view class="summary-num num-medium">{{summary.medium}}</view>
+          <view class="summary-label">中风险</view>
+        </view>
+        <view class="summary-cell">
+          <view class="summary-num num-low">{{summary.low}}</view>
+          <view class="summary-label">低风险</view>
+        </view>
+      </view>
+      <view class="summary-hint" wx:if="{{unlocked}}">已解锁全部风险内容</view>
+      <view class="summary-hint" wx:else>免费版仅展示 1 条高风险完整内容，另有 {{lockCount}} 条已锁定</view>
+    </view>
+
+    <!-- 未解锁：解锁引导 -->
+    <view wx:if="{{!unlocked}}" class="card unlock-card">
+      <view class="unlock-head">
+        <view class="unlock-title">解锁全部风险</view>
+        <view class="unlock-desc">输入兑换码，立即查看全部风险的页码、原文、理由与改法。</view>
+      </view>
+      <button wx:if="{{!showRedeem}}" class="btn-primary" bindtap="showRedeemPanel">输入兑换码解锁</button>
+      <view wx:if="{{showRedeem}}" class="redeem-form">
+        <input
+          class="code-input"
+          placeholder="请输入兑换码"
+          value="{{code}}"
+          bindinput="onCodeInput"
+          confirm-type="done"
+          bindconfirm="submitRedeem"
+          disabled="{{redeeming}}"
+        />
+        <view class="btn-row">
+          <button class="btn-primary redeem-submit" bindtap="submitRedeem" disabled="{{redeeming}}">
+            {{redeeming ? '解锁中…' : '确认解锁'}}
+          </button>
+          <button class="btn-ghost redeem-cancel" bindtap="hideRedeemPanel" disabled="{{redeeming}}">取消</button>
+        </view>
+      </view>
+      <view class="buy-guide">
+        <view class="buy-text">没有兑换码？添加客服微信获取：<text class="buy-wechat">{{customerWechat}}</text></view>
+        <button class="btn-ghost" bindtap="showContact">复制客服微信 / 查看收款说明</button>
+        <view class="buy-note">{{purchaseNote}}</view>
+      </view>
+    </view>
+
+    <!-- 风险清单（完整展示部分） -->
+    <view class="section-title" wx:if="{{risks.length}}">风险明细（{{risks.length}} 条可见）</view>
+    <view class="risk-card" wx:for="{{risks}}" wx:key="id">
+      <view class="risk-head">
+        <text class="badge {{item.levelClass}}">{{item.levelLabel}}</text>
+        <text class="risk-page">{{item.pageText}}</text>
+      </view>
+      <view class="risk-title">{{item.title}}</view>
+      <view class="risk-block">
+        <view class="risk-label">原文摘录</view>
+        <view class="risk-quote">{{item.quote || '未提供原文摘录'}}</view>
+      </view>
+      <view class="risk-block">
+        <view class="risk-label">风险理由</view>
+        <view class="risk-text">{{item.reason || '未提供'}}</view>
+      </view>
+      <view class="risk-block fix-block">
+        <view class="risk-label">修改建议</view>
+        <view class="risk-text">{{item.fix || '未提供'}}</view>
+      </view>
+    </view>
+
+    <view wx:if="{{!risks.length && !placeholders.length}}" class="empty">未发现明显风险条款（仅供参考）</view>
+
+    <!-- 锁定占位 -->
+    <view class="lock-card" wx:for="{{placeholders}}" wx:key="key">
+      <view class="lock-icon">🔒</view>
+      <view class="lock-info">
+        <view class="lock-title">锁定内容 #{{item.index}}</view>
+        <view class="lock-desc">解锁后查看该条风险的等级、页码、原文摘录、理由与改法</view>
+      </view>
+    </view>
+    <view class="lock-more" wx:if="{{hiddenMoreCount > 0}}">还有 {{hiddenMoreCount}} 条锁定内容，解锁后可查看全部</view>
+
+    <!-- 底部操作 -->
+    <view class="card ops-card">
+      <button class="btn-ghost" bindtap="refreshReport">刷新报告</button>
+      <button class="btn-danger" bindtap="deleteReport">一键删除本次记录</button>
+    </view>
+  </block>
+</view>
+
+<!-- 固定免责声明 -->
+<view class="footer-disclaimer">AI 辅助参考，不构成法律意见</view>

@@ -1,0 +1,27 @@
+.privacy-page {
+  padding-bottom: 40rpx;
+}
+
+.section-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #12356b;
+  margin-bottom: 14rpx;
+}
+
+.p {
+  font-size: 26rpx;
+  color: #334155;
+  line-height: 1.8;
+  margin-bottom: 10rpx;
+}
+
+.strong {
+  color: #c0392b;
+  font-weight: 600;
+}
+
+.wechat {
+  color: #1b5fd1;
+  font-weight: 600;
+}

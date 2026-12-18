@@ -1,0 +1,34 @@
+// 小程序全局配置（只改这里即可切换环境）
+module.exports = {
+  // 后端 API 地址：本地开发默认 http://localhost:8000
+  // 真机/正式版必须是微信后台配置过的 HTTPS 合法域名
+  apiBase: 'http://localhost:8000',
+
+  // 无后端演示开关：true 时使用本地 Mock 数据（登录/上传/轮询/报告/解锁/删除全部离线可用）
+  // 首页底部也提供临时切换按钮，无需改代码
+  useMock: false,
+
+  // 请求超时（毫秒）
+  requestTimeoutMs: 20000,
+
+  // 轮询任务状态的间隔与最长等待时间（毫秒）
+  pollIntervalMs: 1500,
+  pollTimeoutMs: 120000,
+
+  // 单次最多选择的文件数、单个文件最大体积（MB）
+  maxFiles: 9,
+  maxFileMb: 20,
+
+  // 引导信息：客服微信号与收款码说明（不接入微信支付）
+  customerWechat: 'contract_guard_kf',
+  purchaseNote: '添加客服微信，说明「合同审查」并获取兑换码；支付方式由客服发送收款码，本小程序不直接收款、不保存支付信息。',
+
+  // 可选：事件埋点上报地址（POST JSON）。留空则只打印到 console
+  trackUrl: '',
+
+  // 可选：隐私政策外链；留空则跳转小程序内 pages/privacy/privacy
+  privacyUrl: '',
+
+  // 开发兜底：wx.login 失败时（如游客 appid）用本地生成的 code 调后端 dev 登录
+  allowDevLoginFallback: true
+};

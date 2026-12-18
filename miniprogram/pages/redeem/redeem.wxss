@@ -1,0 +1,35 @@
+.field-label {
+  font-size: 24rpx;
+  color: #5a6b85;
+  margin: 20rpx 0 10rpx;
+}
+
+.field-input {
+  height: 88rpx;
+  background: #f7f9fd;
+  border: 2rpx solid #d6e0f0;
+  border-radius: 16rpx;
+  padding: 0 24rpx;
+  font-size: 28rpx;
+}
+
+.field-hint {
+  margin: 16rpx 0 24rpx;
+  line-height: 1.6;
+}
+
+.contact-line {
+  font-size: 28rpx;
+  color: #334155;
+  margin: 8rpx 0 20rpx;
+}
+
+.contact-wechat {
+  color: #1b5fd1;
+  font-weight: 600;
+}
+
+.contact-note {
+  margin-top: 16rpx;
+  line-height: 1.7;
+}

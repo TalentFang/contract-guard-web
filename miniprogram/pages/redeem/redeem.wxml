@@ -1,0 +1,34 @@
+<view class="page page-with-footer">
+  <view class="card">
+    <view class="card-title">输入兑换码解锁全部风险</view>
+    <view class="field-label">兑换码</view>
+    <input
+      class="field-input"
+      placeholder="请输入兑换码（必填）"
+      value="{{code}}"
+      bindinput="onCodeInput"
+      confirm-type="done"
+      bindconfirm="submit"
+      disabled="{{submitting}}"
+    />
+    <view class="field-label">报告编号（选填）</view>
+    <input
+      class="field-input"
+      placeholder="从报告页进入会自动填写；留空则先保存兑换码"
+      value="{{jobId}}"
+      bindinput="onJobIdInput"
+      disabled="{{submitting}}"
+    />
+    <view class="muted field-hint">若尚未上传合同，留空报告编号即可保存兑换码，上传后自动预填。</view>
+    <button class="btn-primary" bindtap="submit" disabled="{{submitting}}">{{submitting ? '兑换中…' : '确认兑换'}}</button>
+  </view>
+
+  <view class="card">
+    <view class="card-title">还没有兑换码？</view>
+    <view class="contact-line">客服微信：<text class="contact-wechat">{{customerWechat}}</text></view>
+    <button class="btn-ghost" bindtap="copyContact">复制客服微信</button>
+    <view class="muted contact-note">{{purchaseNote}}</view>
+  </view>
+</view>
+
+<view class="footer-disclaimer">AI 辅助参考，不构成法律意见</view>

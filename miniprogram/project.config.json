@@ -1,0 +1,25 @@
+{
+  "description": "合同避坑审查微信小程序（原生 WXML/WXSS/JS，无框架）",
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "tests" },
+      { "type": "file", "value": "README.md" }
+    ]
+  },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "newFeature": true,
+    "coverView": true,
+    "nodeModules": false
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.4.0",
+  "appid": "touristappid",
+  "projectname": "contract-guard-miniprogram",
+  "miniprogramRoot": "./",
+  "condition": {}
+}
