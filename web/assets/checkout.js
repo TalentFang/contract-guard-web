@@ -73,6 +73,8 @@ async function loadJobStatus() {
   if (res.ok) {
     // 成功后复位兑换表单与错误提示，保证 404/401 后重试成功时表单重新可见
     if (checkoutBody) checkoutBody.hidden = false;
+    if (checkoutRetryBtn) checkoutRetryBtn.hidden = true;
+    if (checkoutStatus) checkoutStatus.hidden = true;
     showError(checkoutError, '');
     const job = res.job || {};
     const done = job.status === 'done';

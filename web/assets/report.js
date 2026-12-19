@@ -151,6 +151,8 @@ function showFailure(message, canRetry = false, kind = 'error') {
   statusCard.classList.add('error-box');
   showError(reportError, message);
   retryBtn.hidden = !canRetry;
+  // 404/失败态不允许打印旧报告；登录失效时仍保留重新登录入口
+  if (printBtn) printBtn.hidden = true;
   if (reLoginLink) reLoginLink.hidden = kind !== 'unauthorized';
   // 404 与登录失效(401/403)均允许仅移除本地记录，不要求服务器删除成功
   if (kind === 'not_found' || kind === 'unauthorized') {
@@ -188,6 +190,7 @@ function handleJob(job) {
     statusSpinner.hidden = true;
     statusCard.hidden = true;
     statusCard.classList.remove('error-box');
+    retryBtn.hidden = true;
     showError(reportError, '');
     if (cacheBanner) cacheBanner.hidden = true;
     if (reLoginLink) reLoginLink.hidden = true;

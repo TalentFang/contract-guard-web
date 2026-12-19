@@ -411,6 +411,34 @@ await test('本地存储写入失败：标记不可用并给出提示文案，�
   assert.equal(store.storageWarning(), '');
 });
 
+await test('hidden 属性样式优先级：组件 display 规则不得让 hidden 元素仍显示', async () => {
+  const css = fs.readFileSync(path.join(WEB_ROOT, 'assets/styles.css'), 'utf8');
+  // 全局 [hidden] 必须使用 display:none !important，才能压过 .btn/.status-box/.resume-card 等 display 声明
+  assert.match(css, /(^|\n)\s*\[hidden\]\s*\{[^}]*display:\s*none\s*!important\s*;?[^}]*\}/);
+  // 组件规则不应使用 !important 反压 hidden（避免后续新增样式破坏隐藏语义）
+  for (const cls of ['.btn', '.status-box', '.resume-card', '.history-list', '.success-box']) {
+    const blockRe = new RegExp(`\\${cls}\\s*\\{([^}]*)\\}`, 'g');
+    for (const match of css.matchAll(blockRe)) {
+      const imp = match[1].match(/display\s*:\s*([^;]*!important)/);
+      // 允许打印态用 display:none !important 隐藏按钮，但不得用其它 display 值压过 [hidden]
+      if (imp) assert.match(imp[1], /^none\s*!important$/, `${cls} 不应以非 none 的 !important display 覆盖 [hidden]`);
+    }
+  }
+  const uploadHtml = fs.readFileSync(path.join(WEB_ROOT, 'upload.html'), 'utf8');
+  assert.match(uploadHtml, /<div id="resumeCard"[^>]*hidden>/);
+  const reportHtml = fs.readFileSync(path.join(WEB_ROOT, 'report.html'), 'utf8');
+  assert.match(reportHtml, /<button id="printBtn"[^>]*hidden>/);
+  assert.match(reportHtml, /<button id="retryBtn"[^>]*hidden>/);
+  assert.match(reportHtml, /<a id="reLoginLink"[^>]*hidden>/);
+  const checkoutHtml = fs.readFileSync(path.join(WEB_ROOT, 'checkout.html'), 'utf8');
+  assert.match(checkoutHtml, /<button id="checkoutRetryBtn"[^>]*hidden>/);
+  const reportJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/report.js'), 'utf8');
+  assert.match(reportJs, /printBtn\.hidden = true/);
+  assert.match(reportJs, /retryBtn\.hidden = true/);
+  const checkoutJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/checkout.js'), 'utf8');
+  assert.match(checkoutJs, /if \(res\.ok\) \{[\s\S]*?checkoutRetryBtn\.hidden = true;/);
+});
+
 await test('静态检查：合规文案、真实收款码配置与关键恢复/历史 DOM 入口齐全', async () => {
   const config = fs.readFileSync(path.join(WEB_ROOT, 'assets/config.js'), 'utf8');
   assert.match(config, /PAYMENT_QR_URL:\s*'\/assets\/payment-qr\.jpg'/);
