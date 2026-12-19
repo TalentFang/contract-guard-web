@@ -210,8 +210,10 @@ export async function mockHandle(path, options = {}) {
       return { deleted: true };
     }
     if (method === 'GET') {
-      if (now - job.createdAt < 600) return { id: job.id, status: 'reviewing' };
-      return { id: job.id, status: 'done', report: buildReport(job) };
+      // 附带文件名/创建时间，便于前端历史记录与报告页恢复展示
+      const base = { id: job.id, filename: job.filename, created_at: job.createdAt };
+      if (now - job.createdAt < 600) return { ...base, status: 'reviewing' };
+      return { ...base, status: 'done', report: buildReport(job) };
     }
   }
 

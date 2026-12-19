@@ -1,4 +1,4 @@
-// 会话与配置管理：token / API 地址 / Mock 开关 / UTM 等均最小化保存在 localStorage。
+// 会话与配置管理：token / API 地址 / Mock 开关 / UTM / 本地任务与历史记录均最小化保存在 localStorage。
 const LS = {
   token: 'cg_token',
   userId: 'cg_user_id',
@@ -8,6 +8,10 @@ const LS = {
   utm: 'cg_utm',
   clientId: 'cg_client_id',
   events: 'cg_events',
+  // 新增：当前任务、历史报告索引与最近报告快照（刷新/切页后恢复状态）
+  currentJob: 'cg_current_job',
+  history: 'cg_history',
+  jobCache: 'cg_job_cache',
 };
 
 export function cfg() {
@@ -54,10 +58,21 @@ export function getToken() {
   return safeGet(LS.token);
 }
 
+export function getUserId() {
+  return safeGet(LS.userId);
+}
+
+// 保存登录凭证：token 仍存原有 cg_token，保持与扩展/历史版本兼容。
 export function setToken(token, userId = '') {
   if (token) {
+    const prev = getToken();
     safeSet(LS.token, token);
-    if (userId) safeSet(LS.userId, userId);
+    if (userId) {
+      safeSet(LS.userId, userId);
+    } else if (prev && prev !== token) {
+      // token 变化但未提供 user_id 时清除旧用户标识，避免历史记录归属错乱
+      try { localStorage.removeItem(LS.userId); } catch { /* ignore */ }
+    }
   }
 }
 
@@ -92,7 +107,11 @@ export function initSession() {
 
   // 扩展跳转收银台时通过 fragment 传递（不会发送到服务端日志）
   const incomingToken = hash.get('token');
-  if (incomingToken) safeSet(LS.token, incomingToken);
+  const incomingUser = hash.get('user_id');
+  if (incomingToken) {
+    if (incomingUser) setToken(incomingToken, incomingUser);
+    else setToken(incomingToken);
+  }
   const incomingApi = hash.get('api');
   if (incomingApi) setApiBase(incomingApi);
   if (hash.get('mock') === '1' || search.get('mock') === '1') safeSet(LS.mock, '1');

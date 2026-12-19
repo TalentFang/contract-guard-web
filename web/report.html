@@ -16,6 +16,7 @@
         <p id="reportJobId" class="muted"></p>
       </div>
       <div class="row" style="margin-top:0">
+        <a class="btn small" href="/upload#history">历史报告</a>
         <button id="printBtn" class="btn small" type="button" hidden>打印报告</button>
         <a class="btn small" href="/upload">再上传一份</a>
       </div>
@@ -26,8 +27,10 @@
       <span id="statusText">正在加载审查结果…</span>
     </div>
     <p id="reportError" class="error" hidden></p>
+    <div id="cacheBanner" class="card cache-banner no-print" hidden></div>
     <div class="row">
       <button id="retryBtn" class="btn primary small" type="button" hidden>重试</button>
+      <a id="reLoginLink" class="btn small" href="/upload" hidden>返回上传页重新登录</a>
       <button id="deleteJobBtn" class="btn small danger no-print" type="button" hidden>删除本次记录</button>
     </div>
 

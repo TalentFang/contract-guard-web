@@ -70,8 +70,9 @@ export async function createJobFromFile(file) {
   return request('/api/v1/jobs', { method: 'POST', body: form, timeoutMs: 120000 });
 }
 
-export async function getJob(jobId) {
-  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`);
+export async function getJob(jobId, options = {}) {
+  // 允许调用方传入更短的超时（如历史列表后台校验）
+  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { timeoutMs: options.timeoutMs });
 }
 
 export async function redeemJob(jobId, code) {
@@ -81,8 +82,8 @@ export async function redeemJob(jobId, code) {
   });
 }
 
-export async function deleteJob(jobId) {
-  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+export async function deleteJob(jobId, options = {}) {
+  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE', timeoutMs: options.timeoutMs });
 }
 
 export async function health() {

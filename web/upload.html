@@ -29,6 +29,23 @@
       <p class="hint">文件仅用于本次审查，可在扩展侧边栏或报告页删除；请勿上传与审查无关的个人信息。</p>
     </section>
 
+    <div id="resumeCard" class="card resume-card" hidden>
+      <span id="resumeText">继续查看上次审查</span>
+      <a id="resumeLink" class="btn small primary" href="/upload">继续查看报告</a>
+    </div>
+
+    <section class="card" id="history">
+      <div class="row space-between" style="margin-top:0">
+        <h2 style="margin:0">历史报告</h2>
+        <button id="historyRefreshBtn" class="btn small" type="button">刷新</button>
+      </div>
+      <p class="hint">仅保存在当前浏览器，打开时会向后端校验最新状态与解锁情况；删除会同步移除服务器记录。</p>
+      <p id="historyNotice" class="hint" hidden></p>
+      <p id="historyError" class="error" hidden></p>
+      <div id="historyList" class="history-list"></div>
+      <p id="historyEmpty" class="card center muted" hidden>暂无历史报告。上传合同后会自动保存在这里，刷新页面也不会丢失。</p>
+    </section>
+
     <section class="card" id="pairCard">
       <h2>扩展配对码</h2>
       <p class="hint">在浏览器扩展侧边栏粘贴本配对码即可完成配对登录，扩展与网页共用同一登录状态。配对码为 8 位十六进制，仅用于登录配对，不是解锁兑换码（兑换码以 CG- 开头）。</p>

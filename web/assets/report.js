@@ -1,8 +1,10 @@
-// 报告页逻辑：轮询任务状态、渲染完整/锁定报告、打印与删除记录。
+// 报告页逻辑：恢复缓存/轮询任务状态、渲染完整/锁定报告、打印与删除记录。
 import { initSession } from './session.js';
 import { mountChrome, el, showError, buildRiskCard, buildLockedCard } from './ui.js';
-import { getJob, deleteJob } from './api.js';
+import { getJob } from './api.js';
 import { track, trackWebOpenOnce } from './analytics.js';
+import * as store from './store.js';
+import { applyJob, deleteJobAndLocal, errorKind, messageFor } from './restore.js';
 
 initSession();
 mountChrome('upload');
@@ -13,6 +15,8 @@ const statusSpinner = document.getElementById('statusSpinner');
 const statusText = document.getElementById('statusText');
 const reportError = document.getElementById('reportError');
 const retryBtn = document.getElementById('retryBtn');
+const reLoginLink = document.getElementById('reLoginLink');
+const cacheBanner = document.getElementById('cacheBanner');
 const reportPanel = document.getElementById('reportPanel');
 const summaryRow = document.getElementById('summaryRow');
 const lockedBanner = document.getElementById('lockedBanner');
@@ -32,30 +36,47 @@ if (m) {
   try { jobId = decodeURIComponent(m[1]); } catch { jobId = m[1]; }
 }
 
+// 无路径 ID 时尝试恢复上次查看的任务（刷新/返回场景）。
+if (!jobId) {
+  const current = store.getCurrentJob();
+  if (current && current.id && /^[A-Za-z0-9_-]{1,80}$/.test(current.id)) {
+    jobId = current.id;
+    try { history.replaceState(null, '', `/report/${encodeURIComponent(jobId)}`); } catch { /* ignore */ }
+  }
+}
+
 let timer = null;
 let startedAt = Date.now();
 let consecutiveErrors = 0;
 let settled = false;
 let reportTracked = false;
 let paywallTracked = false;
+let cachedShown = false;
+let deleting = false;
 
-// 展示不可继续的状态（缺 ID / 404 / 失败 / 超时）。
-function showFailure(message, canRetry = false) {
-  settled = true;
-  clearTimeout(timer);
-  statusSpinner.hidden = true;
-  statusText.textContent = message;
-  statusCard.classList.add('error-box');
-  showError(reportError, message);
-  retryBtn.hidden = !canRetry;
-  reportPanel.hidden = true;
-}
-
-// 组装摘要数字单元格。
-function summaryCell(label, value) {
-  const cell = el('div', 'summary-item');
+// 组装摘要数字单元格（与 styles.css 中 .summary-item 对应）。
+function summaryCell(label, value, cls = '') {
+  const cell = el('div', `summary-item${cls ? ` ${cls}` : ''}`);
   cell.append(el('strong', null, String(value)), el('span', null, label));
   return cell;
+}
+
+// 风险等级分组顺序（高 → 中 → 低）的展示。
+function appendGroupedRisks(risks) {
+  const groups = [
+    ['high', '高风险'],
+    ['medium', '中风险'],
+    ['low', '低风险'],
+  ];
+  const known = new Set(groups.map(([k]) => k));
+  const extra = risks.filter((r) => !known.has(r.level));
+  for (const [level, label] of groups) {
+    const list = risks.filter((r) => (r.level || 'low') === level);
+    if (!list.length) continue;
+    riskList.appendChild(el('div', `risk-group-title level-${level}`, `${label}（${list.length}）`));
+    for (const risk of list) riskList.appendChild(buildRiskCard(risk));
+  }
+  for (const risk of extra) riskList.appendChild(buildRiskCard(risk));
 }
 
 // 渲染报告主体：未解锁仅显示 1 条高风险 + 总风险数 + 其余锁定占位。
@@ -70,14 +91,14 @@ function renderReport(report) {
   if (unlocked) {
     summaryRow.append(
       summaryCell('总风险数', total),
-      summaryCell('高风险', summary.high || 0),
-      summaryCell('中风险', summary.medium || 0),
-      summaryCell('低风险', summary.low || 0),
+      summaryCell('高风险', summary.high || 0, 'high'),
+      summaryCell('中风险', summary.medium || 0, 'medium'),
+      summaryCell('低风险', summary.low || 0, 'low'),
     );
   } else {
     summaryRow.append(
       summaryCell('总风险数', total),
-      summaryCell('解锁状态', '未解锁'),
+      summaryCell('解锁状态', '未解锁', 'locked'),
     );
   }
 
@@ -86,16 +107,15 @@ function renderReport(report) {
   unlockBanner.hidden = !unlocked;
   checkoutLink.href = `/checkout?job_id=${encodeURIComponent(jobId)}`;
 
-  // 风险列表
+  // 风险列表：按高/中/低分层展示；未解锁仅展示 1 条完整 + 锁定占位
   riskList.textContent = '';
   if (total === 0) {
     noRisks.hidden = false;
   } else {
     noRisks.hidden = true;
     if (unlocked) {
-      for (const risk of risks) riskList.appendChild(buildRiskCard(risk));
+      appendGroupedRisks(risks);
     } else {
-      // 只展示第一条完整高风险（后端可能同时下发锁定条目占位）
       const firstFull = risks.find((r) => !r.locked && (r.quote || r.reason || r.fix || r.title));
       if (firstFull) riskList.appendChild(buildRiskCard(firstFull));
       const lockedCount = Math.max(0, total - (firstFull ? 1 : 0));
@@ -117,6 +137,35 @@ function renderReport(report) {
   }
 }
 
+// 展示不可继续的状态（404 / 鉴权失败 / 失败 / 超时）。
+function showFailure(message, canRetry = false, kind = 'error') {
+  settled = true;
+  clearTimeout(timer);
+  statusSpinner.hidden = true;
+  statusCard.hidden = false;
+  statusText.textContent = message;
+  statusCard.classList.add('error-box');
+  showError(reportError, message);
+  retryBtn.hidden = !canRetry;
+  if (reLoginLink) reLoginLink.hidden = kind !== 'unauthorized';
+  if (kind === 'not_found') deleteJobBtn.textContent = '移除本地记录';
+  reportPanel.hidden = true;
+  if (cacheBanner) cacheBanner.hidden = true;
+}
+
+// 有本地快照时先展示缓存，避免刷新/切换页面时长时间空白。
+function renderCachedIfAny() {
+  const snap = store.getJobSnapshot(jobId);
+  if (!snap || !snap.report) return false;
+  cachedShown = true;
+  renderReport(snap.report);
+  if (cacheBanner) {
+    cacheBanner.hidden = false;
+    cacheBanner.textContent = '当前显示本地缓存结果，正在向服务器同步最新状态…';
+  }
+  return true;
+}
+
 // 处理单次轮询结果；返回 true 表示已结束（成功）。
 function handleJob(job) {
   if (!job) return false;
@@ -128,22 +177,32 @@ function handleJob(job) {
     statusCard.hidden = true;
     statusCard.classList.remove('error-box');
     showError(reportError, '');
+    if (cacheBanner) cacheBanner.hidden = true;
+    if (reLoginLink) reLoginLink.hidden = true;
+    applyJob({ ...job, id: job.id || jobId }, { setCurrent: true });
     renderReport(job.report || {});
     return true;
   }
   if (status === 'failed') {
-    showFailure(job.error ? `审查失败：${job.error}` : '审查失败，请稍后重试', true);
+    applyJob({ ...job, id: job.id || jobId }, { setCurrent: true });
+    showFailure(job.error ? `审查失败：${job.error}` : '审查失败，请稍后重试', true, 'failed');
     return false;
   }
-  // 其他状态继续等待
+  // 其他状态继续等待，并同步本地历史状态
+  applyJob({ ...job, id: job.id || jobId }, { setCurrent: true });
   const labels = {
     queued: '任务已排队，等待解析…',
     parsing: '正在解析合同文本…',
     reviewing: '正在识别风险条款…',
   };
-  statusSpinner.hidden = false;
-  statusCard.classList.remove('error-box');
-  statusText.textContent = labels[status] || '正在处理中…';
+  if (!cachedShown || reportPanel.hidden) {
+    statusCard.hidden = false;
+    statusSpinner.hidden = false;
+    statusText.textContent = labels[status] || '正在处理中…';
+  }
+  if (cacheBanner && !cacheBanner.hidden) {
+    cacheBanner.textContent = '当前显示本地缓存结果，任务仍在处理中，正在同步最新状态…';
+  }
   return false;
 }
 
@@ -152,18 +211,40 @@ async function poll() {
   if (settled) return;
   const elapsed = Date.now() - startedAt;
   if (elapsed > 180000) {
-    showFailure('处理超时，请稍后重试或重新上传。', true);
+    showFailure('处理超时，请稍后重试或重新上传。', true, 'timeout');
     return;
   }
   try {
-    const job = await getJob(jobId);
+    const job = await getJob(jobId, { timeoutMs: 15000 });
     consecutiveErrors = 0;
     if (handleJob(job)) return;
   } catch (err) {
     consecutiveErrors++;
-    // 404 或连续多次失败时停止；网络抖动允许重试几次
-    if (err.status === 404 || consecutiveErrors >= 4) {
-      showFailure(err.message || '加载失败，请重试', err.status !== 404);
+    const kind = errorKind(err);
+    if (kind === 'not_found') {
+      store.markHistoryStatus(jobId, 'expired');
+      showFailure(messageFor(kind, err), false, 'not_found');
+      return;
+    }
+    if (kind === 'unauthorized') {
+      showFailure(messageFor(kind, err), true, 'unauthorized');
+      return;
+    }
+    if (kind === 'error' || consecutiveErrors >= 4) {
+      // 有本地缓存时保留报告展示并给出网络提示；无缓存则显示失败态
+      if (cachedShown && !reportPanel.hidden) {
+        settled = true;
+        clearTimeout(timer);
+        statusCard.hidden = true;
+        showError(reportError, `${messageFor(kind, err)}（当前显示本地缓存结果，可能不是最新）`);
+        retryBtn.hidden = false;
+        if (cacheBanner) {
+          cacheBanner.hidden = false;
+          cacheBanner.textContent = '网络异常：当前显示本地缓存结果，可能不是最新；请检查网络后点击“重试”。';
+        }
+      } else {
+        showFailure(messageFor(kind, err), true, kind);
+      }
       return;
     }
   }
@@ -177,34 +258,52 @@ retryBtn.addEventListener('click', () => {
   settled = false;
   showError(reportError, '');
   retryBtn.hidden = true;
+  if (reLoginLink) reLoginLink.hidden = true;
   statusCard.hidden = false;
   statusSpinner.hidden = false;
-  statusText.textContent = '正在重新加载审查结果…';
+  statusCard.classList.remove('error-box');
+  statusText.textContent = cachedShown ? '正在重新同步最新审查结果…' : '正在重新加载审查结果…';
   poll();
 });
 
 printBtn.addEventListener('click', () => window.print());
 
-// 删除本次任务并返回上传页。
+// 删除本次任务（或移除已失效本地记录）并返回上传页。
 deleteJobBtn.addEventListener('click', async () => {
-  if (!jobId) return;
-  if (!window.confirm('确定删除本次审查记录吗？删除后无法恢复。')) return;
+  if (!jobId || deleting) return;
+  const confirmText = deleteJobBtn.textContent === '移除本地记录'
+    ? '确定移除本地保存的历史记录吗？'
+    : '确定删除本次审查记录吗？删除后无法恢复。';
+  if (!window.confirm(confirmText)) return;
+  deleting = true;
   deleteJobBtn.disabled = true;
+  const originalText = deleteJobBtn.textContent;
+  deleteJobBtn.textContent = '删除中…';
   try {
-    await deleteJob(jobId);
+    const res = await deleteJobAndLocal(jobId);
+    if (!res.ok) {
+      showError(reportError, res.message || '删除失败，请重试');
+      deleteJobBtn.textContent = originalText;
+      deleteJobBtn.disabled = false;
+      deleting = false;
+      return;
+    }
     // 固定站内路径跳转
     const target = new URL('/upload', location.origin);
     if (target.origin === location.origin) location.assign(target.pathname);
   } catch (err) {
-    deleteJobBtn.disabled = false;
     showError(reportError, err.message || '删除失败，请重试');
+    deleteJobBtn.textContent = originalText;
+    deleteJobBtn.disabled = false;
+    deleting = false;
   }
 });
 
 if (jobId) {
   reportJobId.textContent = `任务编号：${jobId}`;
   deleteJobBtn.hidden = false;
+  renderCachedIfAny();
   poll();
 } else {
-  showFailure('缺少报告 ID，请先上传合同。', false);
+  showFailure('缺少报告 ID，请先上传合同。', false, 'not_found');
 }

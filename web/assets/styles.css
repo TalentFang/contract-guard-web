@@ -181,3 +181,70 @@ input[type="text"]:focus, input[type="url"]:focus { border-color: var(--primary)
   .header-inner { gap: 10px; }
   .nav { order: 3; flex-basis: 100%; }
 }
+
+/* ===== 页面优化：恢复入口 / 历史报告 / 状态提示 / 移动端适配 ===== */
+.resume-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #eff6ff; border-color: #bfdbfe; }
+.resume-card #resumeText { font-weight: 600; color: #1e40af; word-break: break-word; }
+.resume-line { margin-top: 10px; font-weight: 600; }
+
+/* 报告摘要（renderReport 生成 .summary-item 结构） */
+.summary-item { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 6px; text-align: center; }
+.summary-item strong { display: block; font-size: 24px; line-height: 1.2; }
+.summary-item span { font-size: 12px; color: var(--muted); }
+.summary-item.high strong { color: var(--high); }
+.summary-item.medium strong { color: var(--medium); }
+.summary-item.low strong { color: var(--low); }
+.summary-item.locked strong { color: #92400e; font-size: 16px; line-height: 1.8; }
+
+/* 风险分层层级标题 */
+.risk-group-title { font-size: 14px; font-weight: 700; margin: 8px 0 -4px; padding-left: 4px; }
+.risk-group-title.level-high { color: var(--high); }
+.risk-group-title.level-medium { color: var(--medium); }
+.risk-group-title.level-low { color: var(--low); }
+.risk.level-high { background: linear-gradient(90deg, #fff 0%, #fff 100%); }
+.risk.locked { opacity: 0.92; }
+
+/* 状态/缓存提示 */
+.error-box { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
+.cache-banner { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; font-size: 13px; padding: 10px 14px; }
+
+/* 历史报告列表 */
+.history-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.history-item { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fff; }
+.history-item.status-expired { background: #f8fafc; border-style: dashed; }
+.history-main { flex: 1; min-width: 0; color: var(--text); display: block; }
+.history-main:hover { text-decoration: none; }
+.history-main:hover .history-title { color: var(--primary); }
+.history-title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.history-badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; margin-top: 4px; }
+.history-badge.locked { color: #92400e; background: #fef3c7; }
+.history-badge.unlocked { color: #166534; background: #dcfce7; }
+.history-del { flex: none; }
+
+/* 按钮/拖拽区处理中反馈 */
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.dropzone:focus-visible { outline: 3px solid rgba(37,99,235,0.35); outline-offset: 2px; }
+.dropzone { touch-action: manipulation; }
+
+@media (max-width: 680px) {
+  body { font-size: 14px; }
+  .container { padding: 16px 12px 48px; }
+  h1 { font-size: 22px; }
+  .card { padding: 14px 14px; border-radius: 10px; }
+  .header-inner { padding: 8px 12px; }
+  .header-right { gap: 8px; }
+  .btn { padding: 10px 14px; }
+  .btn.small { padding: 8px 11px; }
+  .row { gap: 8px; }
+  .summary-row { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .summary-item strong { font-size: 20px; }
+  .dropzone { padding: 24px 14px; }
+  .history-item { padding: 9px 10px; }
+  .history-title { font-size: 13px; }
+  .qr-box img { width: 180px; height: 180px; }
+  .row.space-between { align-items: flex-start; }
+  #redeemBtn { flex: 1 1 100%; }
+  .risk { padding: 12px 12px; }
+  .risk-quote { font-size: 12px; }
+}

@@ -54,10 +54,19 @@ npm start
 - 最小埋点：`install`、`pair`、`upload`、`report`、`paywall`、`pay`（控制台 + `chrome.storage.local` 的 `cg_events`，最多 100 条，不采集合同原文）。
 
 ### Web `web/`
-- `/upload`：图片 / 扫描 PDF 上传（multipart 字段 `file`，≤50MB）、Mock 开关、配对码生成（保存后端返回的 `token` / `user_id`，后续请求携带 `Authorization: Bearer <token>`）、最近任务入口。
-- `/report/{id}`：轮询 `GET /api/v1/jobs/{id}`，未解锁显示 1 条完整高风险 + 其余锁定 + 总风险数；解锁后显示完整风险清单、高/中/低统计、原文摘录、理由与改法；支持浏览器打印（含打印样式）；可一键删除任务。
+- `/upload`：图片 / 扫描 PDF 上传（multipart 字段 `file`，≤50MB）、Mock 开关、配对码生成（保存后端返回的 `token` / `user_id`，后续请求携带 `Authorization: Bearer <token>`）、继续上次审查入口、历史报告列表（按用户过滤，支持刷新校验、状态/风险数/解锁态展示与删除本地及远端任务）。
+- `/report/{id}`：轮询 `GET /api/v1/jobs/{id}`，未解锁显示 1 条完整高风险 + 其余锁定 + 总风险数；解锁后按高/中/低分组显示完整风险清单、原文摘录、理由与改法；支持浏览器打印（含打印样式）；可一键删除任务。
+- 状态持久化：当前任务、token、历史列表与最近一次 done 报告快照保存在 localStorage；刷新或切换页面后自动恢复并重新校验解锁态；遇到 401/404/网络失败时给出明确提示并保留可用的本地数据（不破坏现有 `cg_token` 等 key 与配对码逻辑）。
 - `/checkout`：按任务展示收款码（默认占位图）、输入 `CG-` 前缀兑换码并调用 `POST /api/v1/jobs/{id}/redeem` 解锁，成功后跳回报告；也支持在页内直接进入报告页兑换。
 - `/privacy`：隐私政策页（说明数据用途与最小化收集）。
+
+#### Web 测试
+
+```sh
+cd web
+npm test                 # 自动化单元/集成测试（零依赖，Mock + 假后端）
+node tests/real-backend.mjs  # 可选：对真实后端 http://127.0.0.1:8000 做上传→恢复→401→删除联调
+```
 - 埋点：`web_open`、`upload`、`report`、`paywall`、`pay`（控制台 + localStorage `cg_events`，最多 200 条，可选 `ANALYTICS_ENDPOINT` 上报）。
 - 所有页面顶部固定免责声明；文案避免「胜诉」及结果承诺。
 

@@ -18,6 +18,16 @@
       <a class="btn primary" href="/upload">先去上传合同</a>
     </div>
 
+    <p id="checkoutStatus" class="muted" hidden></p>
+    <p id="checkoutError" class="error" hidden></p>
+    <div class="row">
+      <button id="checkoutRetryBtn" class="btn small" type="button" hidden>重试加载任务信息</button>
+    </div>
+    <div id="alreadyUnlocked" class="success-box" hidden>
+      <strong>该报告已解锁。</strong>
+      <p>无需重复输入兑换码，<a id="alreadyReportLink" href="/upload">前往查看完整报告</a>。</p>
+    </div>
+
     <div id="checkoutBody">
       <div class="checkout-grid">
         <section class="card">
