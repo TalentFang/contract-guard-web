@@ -57,37 +57,48 @@ export function applyJob(job, { setCurrent = true, extra = {} } = {}) {
   const meta = metaFromJob(job, prev);
   if (extra.filename && !meta.filename) meta.filename = extra.filename;
   const saved = store.upsertHistory(meta);
-  if (job.status === 'done') store.cacheJobSnapshot({ ...job, filename: meta.filename || job.filename });
+  if (job.status === 'done') {
+    store.cacheJobSnapshot({ ...job, owner: meta.owner, filename: meta.filename || job.filename });
+  }
   if (setCurrent) store.setCurrentJob({ ...meta, id: String(job.id) });
   return saved || meta;
 }
 
-// 后端校验单个任务；失败时返回分类与本地快照，404 会标记本地历史为 expired。
-export async function fetchAndApplyJob(jobId, { getJobFn = apiGetJob, setCurrent = true, extra = {} } = {}) {
+// 后端校验单个任务；失败时返回分类与本地快照，404 会标记本地历史为 expired 并清理过期快照。
+export async function fetchAndApplyJob(jobId, { getJobFn = apiGetJob, setCurrent = true, extra = {}, timeoutMs = 15000 } = {}) {
   if (!jobId) return { ok: false, kind: 'invalid', message: JOB_MESSAGES.invalid, cached: null };
   try {
-    const job = await getJobFn(jobId, { timeoutMs: 15000 });
+    const job = await getJobFn(jobId, { timeoutMs });
     if (!job) throw Object.assign(new Error('后端未返回任务数据'), { status: 0 });
     const meta = applyJob({ ...job, id: job.id || jobId }, { setCurrent, extra });
     return { ok: true, job, meta };
   } catch (err) {
     const kind = errorKind(err);
-    if (kind === 'not_found') store.markHistoryStatus(jobId, 'expired');
+    if (kind === 'not_found') {
+      // 报告已不存在/过期：标记历史并按任务清理本地快照
+      store.markHistoryStatus(jobId, 'expired');
+      store.removeJobCache(jobId);
+    }
     return {
       ok: false,
       kind,
       status: Number(err && err.status) || 0,
       message: messageFor(kind, err),
-      cached: store.getJobSnapshot(jobId),
+      cached: kind === 'not_found' ? null : store.getJobSnapshot(jobId),
     };
   }
 }
 
-// 删除任务：调用现有 DELETE，成功后清理本地；404 视为已删除并清理本地。
-export async function deleteJobAndLocal(jobId, { deleteJobFn = apiDeleteJob } = {}) {
+// 删除任务：调用现有 DELETE，成功后清理本地；404 视为已删除并清理本地；
+// 401/403 时返回 canRemoveLocal 标记，调用方可确认后传 localOnly 仅移除本地记录。
+export async function deleteJobAndLocal(jobId, { deleteJobFn = apiDeleteJob, localOnly = false, timeoutMs } = {}) {
   if (!jobId) return { ok: false, kind: 'invalid', message: JOB_MESSAGES.invalid };
+  if (localOnly) {
+    store.removeJobLocal(jobId);
+    return { ok: true, alreadyGone: false, localOnly: true };
+  }
   try {
-    await deleteJobFn(jobId);
+    await deleteJobFn(jobId, { timeoutMs });
     store.removeJobLocal(jobId);
     return { ok: true, alreadyGone: false };
   } catch (err) {
@@ -96,13 +107,20 @@ export async function deleteJobAndLocal(jobId, { deleteJobFn = apiDeleteJob } = 
       store.removeJobLocal(jobId);
       return { ok: true, alreadyGone: true };
     }
-    return { ok: false, kind, message: messageFor(kind, err) };
+    return {
+      ok: false,
+      kind,
+      status: Number(err && err.status) || 0,
+      message: messageFor(kind, err),
+      canRemoveLocal: kind === 'unauthorized',
+    };
   }
 }
 
 // 批量刷新本地历史（逐个调用 GET /jobs/{id} 校验/更新状态）。
 export async function syncHistory({ getJobFn = apiGetJob, owner, batchSize = 3 } = {}) {
-  const items = store.getHistory(owner);
+  // 已标记失效(expired)的条目不再重复请求后端，保留在结果中供用户手动清理
+  const items = store.getHistory(owner).filter((it) => it.status !== 'expired');
   let authExpired = false;
   let networkError = false;
   let notFoundCount = 0;

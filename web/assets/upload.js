@@ -1,11 +1,12 @@
 // 上传页逻辑：选择/拖拽合同文件并创建审查任务；配对码生成；历史报告列表与恢复入口。
-import { initSession, setToken, getToken, getUserId, isMock } from './session.js';
-import { mountChrome, showError, el } from './ui.js';
+import { initSession, setToken, getToken, getUserId, isMock, probeLocalStorage } from './session.js';
+import { mountChrome, showError, showStorageWarning, el } from './ui.js';
 import { createJobFromFile, createPairCode } from './api.js';
 import { track, trackWebOpenOnce } from './analytics.js';
 import * as store from './store.js';
 import { deleteJobAndLocal, syncHistory, statusInfo } from './restore.js';
 
+probeLocalStorage();
 initSession();
 mountChrome('upload');
 trackWebOpenOnce();
@@ -25,6 +26,7 @@ const historyEmpty = document.getElementById('historyEmpty');
 const historyNotice = document.getElementById('historyNotice');
 const historyError = document.getElementById('historyError');
 const historyRefreshBtn = document.getElementById('historyRefreshBtn');
+const storageWarning = document.getElementById('storageWarning');
 
 let selectedFile = null;
 let submitting = false;
@@ -125,6 +127,7 @@ submitBtn.addEventListener('click', async () => {
     // 先落本地再跳转，避免跳转/刷新过程中丢失任务
     store.upsertHistory(record);
     store.setCurrentJob(record);
+    showStorageWarning(storageWarning);
     track('upload', {
       job_id: jobId,
       file_type: file.type || 'unknown',
@@ -267,8 +270,14 @@ async function refreshHistory({ silent = false } = {}) {
   if (syncingHistory) return;
   const items = store.getHistory();
   if (!items.length) {
-    setHistoryNotice('');
+    setHistoryNotice(!getToken() && !isMock() ? '未登录：仅展示本机匿名历史记录；请先生成扩展配对码登录后再查看你的历史报告。' : '');
     renderHistory();
+    return;
+  }
+  // 未登录且非演示模式：只展示本地匿名记录，不向后端校验他人/需登录的任务
+  if (!getToken() && !isMock()) {
+    renderHistory();
+    setHistoryNotice('未登录：仅展示本机匿名历史记录；请先生成扩展配对码登录后再同步服务器状态。');
     return;
   }
   syncingHistory = true;
@@ -324,7 +333,13 @@ if (historyList) {
     try {
       const res = await deleteJobAndLocal(id);
       if (!res.ok) {
-        showError(historyError, res.message || '删除失败，请重试');
+        if (res.canRemoveLocal && window.confirm('登录状态已失效，无法从服务器删除该任务。是否仅移除本地保存的记录？')) {
+          await deleteJobAndLocal(id, { localOnly: true });
+          renderResume();
+          setHistoryNotice('登录状态已失效，已仅移除本地记录。');
+        } else {
+          showError(historyError, res.message || '删除失败，请重试');
+        }
       } else {
         renderResume();
         setHistoryNotice(res.alreadyGone ? '该记录已失效，已从本地移除。' : '已删除该审查记录。');
@@ -345,4 +360,6 @@ if (historyRefreshBtn) {
 // 页面初始化：渲染恢复入口与本地历史，并在已有记录时后台校验刷新。
 renderResume();
 renderHistory();
+showStorageWarning(storageWarning);
 if (store.getHistory().length) refreshHistory({ silent: true });
+else if (!getToken() && !isMock()) setHistoryNotice('未登录：仅展示本机匿名历史记录；请先生成扩展配对码登录后再查看你的历史报告。');

@@ -279,6 +279,138 @@ await test('Session 兼容：token 仍存 cg_token，扩展 fragment 传入 toke
   assert.equal(session.getToken(), 'from-ext');
 });
 
+await test('历史隔离：未登录 getHistory 只返回匿名记录，登录只返回本人/无 owner 记录', async () => {
+  resetEnv();
+  session.setToken('t1', 'user-1');
+  store.upsertHistory({ id: 'mine', filename: '我的.pdf', status: 'done' });
+  session.clearToken();
+  store.upsertHistory({ id: 'anon', filename: '匿名.pdf', status: 'done' });
+  // 未登录（owner=''）不能看到 user-1 的历史
+  assert.deepEqual(store.getHistory().map((x) => x.id), ['anon']);
+  assert.deepEqual(store.getHistory('').map((x) => x.id), ['anon']);
+  // 重新登录 user-1 只看到本人记录 + 无 owner 的匿名旧记录
+  session.setToken('t1', 'user-1');
+  const ids = store.getHistory().map((x) => x.id);
+  assert.ok(ids.includes('mine'));
+  assert.ok(ids.includes('anon'));
+  // 切到 user-2 看不到 user-1 的记录
+  session.setToken('t2', 'user-2');
+  assert.deepEqual(store.getHistory().map((x) => x.id), ['anon']);
+});
+
+await test('快照隔离与清理：按 owner 读取、切账号/登出清理、TTL 过期自动失效', async () => {
+  resetEnv();
+  session.setToken('t1', 'user-1');
+  store.upsertHistory({ id: 'snap-1', filename: '解锁.pdf', status: 'done', unlocked: true });
+  store.cacheJobSnapshot({ ...doneJob('snap-1'), report: { ...doneJob('snap-1').report, unlocked: true } });
+  store.setCurrentJob({ id: 'snap-1', filename: '解锁.pdf' });
+  assert.ok(store.getJobSnapshot('snap-1'), '同账号可读取快照');
+
+  // 直接写入其他 owner 快照，当前账号不可见
+  store.cacheJobSnapshot({ ...doneJob('snap-1'), owner: 'user-other' });
+  assert.equal(store.getJobSnapshot('snap-1'), null, 'owner 不一致的快照不可见');
+
+  // 恢复本账号快照后切换账号：快照与当前任务被清理
+  store.cacheJobSnapshot({ ...doneJob('snap-1'), owner: 'user-1' });
+  session.setToken('t2', 'user-2');
+  assert.equal(localStorage.getItem('cg_job_cache'), null, '切账号应清理快照');
+  assert.equal(store.getJobSnapshot('snap-1'), null);
+
+  // 登出同样清理快照
+  session.setToken('t1', 'user-1');
+  store.cacheJobSnapshot({ ...doneJob('snap-1') });
+  session.clearToken();
+  assert.equal(localStorage.getItem('cg_job_cache'), null, '登出应清理快照');
+  assert.equal(store.getCurrentJob(), null);
+
+  // TTL：把快照时间改为超过 24 小时，读取返回 null 并清理
+  session.setToken('t1', 'user-1');
+  store.cacheJobSnapshot(doneJob('snap-ttl'));
+  const map = JSON.parse(localStorage.getItem('cg_job_cache'));
+  map['snap-ttl'].savedAt = Date.now() - store.SNAPSHOT_TTL_MS - 1;
+  localStorage.setItem('cg_job_cache', JSON.stringify(map));
+  assert.equal(store.getJobSnapshot('snap-ttl'), null, '过期快照不应返回');
+  assert.equal(JSON.parse(localStorage.getItem('cg_job_cache'))['snap-ttl'], undefined, '过期快照应被清理');
+});
+
+await test('删除降级补充：401/403 允许仅移除本地记录；localOnly 不调用 DELETE', async () => {
+  resetEnv();
+  session.setToken('t1', 'user-1');
+  store.upsertHistory({ id: 'local-1', filename: '本地.pdf', status: 'done' });
+  store.cacheJobSnapshot(doneJob('local-1'));
+  store.setCurrentJob({ id: 'local-1' });
+  const res = await restore.deleteJobAndLocal('local-1', {
+    deleteJobFn: async () => { throw new api.ApiError('登录已失效', 401); },
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.kind, 'unauthorized');
+  assert.equal(res.canRemoveLocal, true);
+  assert.equal(store.getHistory().length, 1, '401 时先保留本地，等待用户确认仅移除本地');
+  let called = false;
+  const local = await restore.deleteJobAndLocal('local-1', {
+    localOnly: true,
+    deleteJobFn: async () => { called = true; },
+  });
+  assert.equal(local.ok, true);
+  assert.equal(local.localOnly, true);
+  assert.equal(called, false, 'localOnly 不应再请求后端 DELETE');
+  assert.equal(store.getHistory().length, 0);
+  assert.equal(store.getJobSnapshot('local-1'), null);
+  assert.equal(store.getCurrentJob(), null);
+});
+
+await test('同步历史跳过 expired 项；404 清理快照；fetchAndApplyJob 透传 timeoutMs', async () => {
+  resetEnv();
+  session.setToken('t1', 'user-1');
+  store.upsertHistory({ id: 'exp-1', status: 'done' });
+  store.markHistoryStatus('exp-1', 'expired');
+  store.upsertHistory({ id: 'live-1', status: 'done' });
+  const seen = [];
+  const res = await restore.syncHistory({
+    getJobFn: async (id, opts) => {
+      seen.push([id, opts && opts.timeoutMs]);
+      return doneJob(id);
+    },
+  });
+  assert.deepEqual(seen.map((x) => x[0]), ['live-1'], 'expired 项不应再次请求后端');
+  assert.equal(seen[0][1], 15000, '默认超时应透传');
+  assert.equal(res.items.length, 2, '返回结果仍包含已失效项供用户清理');
+
+  // 404 应清理本地快照并返回 cached=null
+  store.upsertHistory({ id: 'gone-2', status: 'done' });
+  store.cacheJobSnapshot(doneJob('gone-2'));
+  const miss = await restore.fetchAndApplyJob('gone-2', {
+    timeoutMs: 8000,
+    getJobFn: async (id, opts) => {
+      assert.equal(opts.timeoutMs, 8000);
+      throw new api.ApiError('任务不存在', 404);
+    },
+  });
+  assert.equal(miss.ok, false);
+  assert.equal(miss.cached, null);
+  assert.equal(store.getJobSnapshot('gone-2'), null, '404 后应清理本地快照');
+  assert.equal(store.getHistory().find((x) => x.id === 'gone-2').status, 'expired');
+});
+
+await test('本地存储写入失败：标记不可用并给出提示文案，写入恢复后可重新可用', async () => {
+  resetEnv();
+  const originalSetItem = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  try {
+    store.upsertHistory({ id: 'fail-1', status: 'queued' });
+    assert.equal(store.isStorageAvailable(), false);
+    assert.match(store.storageWarning(), /本地存储不可用/);
+    // 探测同样能识别不可写
+    assert.equal(session.probeLocalStorage(), false);
+  } finally {
+    localStorage.setItem = originalSetItem;
+  }
+  assert.equal(session.probeLocalStorage(), true);
+  store.upsertHistory({ id: 'ok-2', status: 'queued' });
+  assert.equal(store.isStorageAvailable(), true);
+  assert.equal(store.storageWarning(), '');
+});
+
 await test('静态检查：合规文案、真实收款码配置与关键恢复/历史 DOM 入口齐全', async () => {
   const config = fs.readFileSync(path.join(WEB_ROOT, 'assets/config.js'), 'utf8');
   assert.match(config, /PAYMENT_QR_URL:\s*'\/assets\/payment-qr\.jpg'/);
@@ -298,6 +430,25 @@ await test('静态检查：合规文案、真实收款码配置与关键恢复/�
   const uploadJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/upload.js'), 'utf8');
   assert.match(uploadJs, /store\.upsertHistory/);
   assert.match(uploadJs, /deleteJobAndLocal/);
+  assert.match(uploadJs, /canRemoveLocal/);
+  assert.match(uploadJs, /localOnly:\s*true/);
+  assert.match(uploadHtml, /id="storageWarning"/);
+  assert.match(reportHtml, /id="storageWarning"/);
+
+  // 收银台重试成功需复位表单与错误提示，并对齐 timeoutMs
+  const checkoutJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/checkout.js'), 'utf8');
+  assert.match(checkoutJs, /if \(res\.ok\) \{[\s\S]*?checkoutBody\.hidden = false;/);
+  assert.match(checkoutJs, /showError\(checkoutError, ''\)/);
+  assert.match(checkoutJs, /fetchAndApplyJob\(jobId, \{ timeoutMs: 15000 \}\)/);
+  assert.match(checkoutHtml, /id="storageWarning"/);
+
+  // 报告页：404 清理快照、5xx 连续 4 次才放弃、登录失效/404 按钮改为移除本地记录并仅清理本地
+  const reportJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/report.js'), 'utf8');
+  assert.match(reportJs, /store\.removeJobCache\(jobId\)/);
+  assert.match(reportJs, /if \(consecutiveErrors >= 4\)/);
+  assert.match(reportJs, /deleteJobBtn\.textContent = '移除本地记录'/);
+  assert.match(reportJs, /localOnly:\s*true/);
+  assert.match(reportJs, /showStorageWarning/);
 });
 
 console.log(`\nWeb 测试结果：${passed} 通过，${failed} 失败`);

@@ -1,11 +1,12 @@
 // 报告页逻辑：恢复缓存/轮询任务状态、渲染完整/锁定报告、打印与删除记录。
-import { initSession } from './session.js';
-import { mountChrome, el, showError, buildRiskCard, buildLockedCard } from './ui.js';
+import { initSession, probeLocalStorage } from './session.js';
+import { mountChrome, el, showError, showStorageWarning, buildRiskCard, buildLockedCard } from './ui.js';
 import { getJob } from './api.js';
 import { track, trackWebOpenOnce } from './analytics.js';
 import * as store from './store.js';
 import { applyJob, deleteJobAndLocal, errorKind, messageFor } from './restore.js';
 
+probeLocalStorage();
 initSession();
 mountChrome('upload');
 trackWebOpenOnce();
@@ -28,6 +29,7 @@ const noRisks = document.getElementById('noRisks');
 const reportJobId = document.getElementById('reportJobId');
 const printBtn = document.getElementById('printBtn');
 const deleteJobBtn = document.getElementById('deleteJobBtn');
+const storageWarning = document.getElementById('storageWarning');
 
 // 从 /report/{id} 解析任务 ID。
 let jobId = '';
@@ -53,6 +55,7 @@ let reportTracked = false;
 let paywallTracked = false;
 let cachedShown = false;
 let deleting = false;
+let failureKind = '';
 
 // 组装摘要数字单元格（与 styles.css 中 .summary-item 对应）。
 function summaryCell(label, value, cls = '') {
@@ -140,6 +143,7 @@ function renderReport(report) {
 // 展示不可继续的状态（404 / 鉴权失败 / 失败 / 超时）。
 function showFailure(message, canRetry = false, kind = 'error') {
   settled = true;
+  failureKind = kind;
   clearTimeout(timer);
   statusSpinner.hidden = true;
   statusCard.hidden = false;
@@ -148,7 +152,13 @@ function showFailure(message, canRetry = false, kind = 'error') {
   showError(reportError, message);
   retryBtn.hidden = !canRetry;
   if (reLoginLink) reLoginLink.hidden = kind !== 'unauthorized';
-  if (kind === 'not_found') deleteJobBtn.textContent = '移除本地记录';
+  // 404 与登录失效(401/403)均允许仅移除本地记录，不要求服务器删除成功
+  if (kind === 'not_found' || kind === 'unauthorized') {
+    deleteJobBtn.textContent = '移除本地记录';
+    deleteJobBtn.hidden = false;
+  } else {
+    deleteJobBtn.textContent = '删除本次记录';
+  }
   reportPanel.hidden = true;
   if (cacheBanner) cacheBanner.hidden = true;
 }
@@ -159,6 +169,7 @@ function renderCachedIfAny() {
   if (!snap || !snap.report) return false;
   cachedShown = true;
   renderReport(snap.report);
+  showStorageWarning(storageWarning);
   if (cacheBanner) {
     cacheBanner.hidden = false;
     cacheBanner.textContent = '当前显示本地缓存结果，正在向服务器同步最新状态…';
@@ -172,6 +183,7 @@ function handleJob(job) {
   const status = job.status;
   if (status === 'done') {
     settled = true;
+    failureKind = '';
     clearTimeout(timer);
     statusSpinner.hidden = true;
     statusCard.hidden = true;
@@ -180,6 +192,7 @@ function handleJob(job) {
     if (cacheBanner) cacheBanner.hidden = true;
     if (reLoginLink) reLoginLink.hidden = true;
     applyJob({ ...job, id: job.id || jobId }, { setCurrent: true });
+    showStorageWarning(storageWarning);
     renderReport(job.report || {});
     return true;
   }
@@ -190,6 +203,7 @@ function handleJob(job) {
   }
   // 其他状态继续等待，并同步本地历史状态
   applyJob({ ...job, id: job.id || jobId }, { setCurrent: true });
+  showStorageWarning(storageWarning);
   const labels = {
     queued: '任务已排队，等待解析…',
     parsing: '正在解析合同文本…',
@@ -223,6 +237,9 @@ async function poll() {
     const kind = errorKind(err);
     if (kind === 'not_found') {
       store.markHistoryStatus(jobId, 'expired');
+      // 任务已不存在/过期，立即清理本地报告快照，避免继续回显旧内容
+      store.removeJobCache(jobId);
+      showStorageWarning(storageWarning);
       showFailure(messageFor(kind, err), false, 'not_found');
       return;
     }
@@ -230,7 +247,8 @@ async function poll() {
       showFailure(messageFor(kind, err), true, 'unauthorized');
       return;
     }
-    if (kind === 'error' || consecutiveErrors >= 4) {
+    // 5xx 与网络错误一样：连续错误达到 4 次才放弃，避免偶发抖动直接中断轮询
+    if (consecutiveErrors >= 4) {
       // 有本地缓存时保留报告展示并给出网络提示；无缓存则显示失败态
       if (cachedShown && !reportPanel.hidden) {
         settled = true;
@@ -250,6 +268,8 @@ async function poll() {
   }
   timer = setTimeout(poll, 1200);
 }
+
+showStorageWarning(storageWarning);
 
 // 点击“重试”重新开始轮询。
 retryBtn.addEventListener('click', () => {
@@ -271,16 +291,21 @@ printBtn.addEventListener('click', () => window.print());
 // 删除本次任务（或移除已失效本地记录）并返回上传页。
 deleteJobBtn.addEventListener('click', async () => {
   if (!jobId || deleting) return;
-  const confirmText = deleteJobBtn.textContent === '移除本地记录'
-    ? '确定移除本地保存的历史记录吗？'
+  const localOnly = failureKind === 'not_found' || failureKind === 'unauthorized'
+    || deleteJobBtn.textContent === '移除本地记录';
+  const confirmText = localOnly
+    ? '确定仅移除本地保存的记录吗？服务器上的任务不会被删除。'
     : '确定删除本次审查记录吗？删除后无法恢复。';
   if (!window.confirm(confirmText)) return;
   deleting = true;
   deleteJobBtn.disabled = true;
   const originalText = deleteJobBtn.textContent;
-  deleteJobBtn.textContent = '删除中…';
+  deleteJobBtn.textContent = localOnly ? '移除中…' : '删除中…';
   try {
-    const res = await deleteJobAndLocal(jobId);
+    // 404/登录失效时直接仅移除本地记录（确认后 store.removeJobLocal），避免无效 DELETE 再次失败
+    const res = localOnly
+      ? await deleteJobAndLocal(jobId, { localOnly: true })
+      : await deleteJobAndLocal(jobId);
     if (!res.ok) {
       showError(reportError, res.message || '删除失败，请重试');
       deleteJobBtn.textContent = originalText;

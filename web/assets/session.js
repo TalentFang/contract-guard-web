@@ -14,6 +14,32 @@ const LS = {
   jobCache: 'cg_job_cache',
 };
 
+// 本地存储可用性标记：任何写入失败（隐私模式/配额已满）都置为不可用，供页面提示用户。
+let storageWriteOk = true;
+
+export function reportStorageWrite(ok) {
+  storageWriteOk = Boolean(ok);
+}
+
+export function isLocalStorageAvailable() {
+  return storageWriteOk;
+}
+
+// 页面启动时探测 localStorage 是否可写（避免隐私模式下静默丢失状态）。
+export function probeLocalStorage() {
+  const probeKey = '__cg_storage_probe__';
+  try {
+    localStorage.setItem(probeKey, '1');
+    const ok = localStorage.getItem(probeKey) === '1';
+    if (ok) localStorage.removeItem(probeKey);
+    reportStorageWrite(ok);
+    return ok;
+  } catch {
+    reportStorageWrite(false);
+    return false;
+  }
+}
+
 export function cfg() {
   return window.CG_CONFIG || {};
 }
@@ -22,7 +48,12 @@ function safeGet(key) {
   try { return localStorage.getItem(key) || ''; } catch { return ''; }
 }
 function safeSet(key, val) {
-  try { localStorage.setItem(key, val); } catch { /* 忽略隐私模式存储失败 */ }
+  try {
+    localStorage.setItem(key, val);
+    reportStorageWrite(true);
+  } catch {
+    reportStorageWrite(false);
+  }
 }
 
 export function getClientId() {
@@ -62,17 +93,33 @@ export function getUserId() {
   return safeGet(LS.userId);
 }
 
+// 清理与登录身份绑定的本地缓存（报告快照/当前任务），避免切换账号后旧账号已解锁全文闪现。
+function clearIdentityScopedCache() {
+  try {
+    localStorage.removeItem(LS.jobCache);
+    localStorage.removeItem(LS.currentJob);
+  } catch {
+    reportStorageWrite(false);
+  }
+}
+
 // 保存登录凭证：token 仍存原有 cg_token，保持与扩展/历史版本兼容。
 export function setToken(token, userId = '') {
-  if (token) {
-    const prev = getToken();
-    safeSet(LS.token, token);
-    if (userId) {
-      safeSet(LS.userId, userId);
-    } else if (prev && prev !== token) {
-      // token 变化但未提供 user_id 时清除旧用户标识，避免历史记录归属错乱
-      try { localStorage.removeItem(LS.userId); } catch { /* ignore */ }
-    }
+  if (!token) return;
+  const prevToken = getToken();
+  const prevUser = getUserId();
+  safeSet(LS.token, token);
+  if (userId) {
+    safeSet(LS.userId, String(userId));
+  } else if (prevToken && prevToken !== token) {
+    // token 变化但未提供 user_id 时清除旧用户标识，避免历史记录归属错乱
+    try { localStorage.removeItem(LS.userId); } catch { /* ignore */ }
+  }
+  const nextToken = getToken();
+  const nextUser = getUserId();
+  // 切换 token 或用户（含首次登录）时清理旧身份的报告快照与当前任务
+  if ((prevToken && prevToken !== nextToken) || (prevUser && prevUser !== nextUser)) {
+    clearIdentityScopedCache();
   }
 }
 
@@ -80,7 +127,11 @@ export function clearToken() {
   try {
     localStorage.removeItem(LS.token);
     localStorage.removeItem(LS.userId);
-  } catch { /* ignore */ }
+  } catch {
+    reportStorageWrite(false);
+  }
+  // 登出时同步清理报告快照与当前任务，历史索引按 owner 保留但不会对匿名/新账号展示
+  clearIdentityScopedCache();
 }
 
 export function getUtm() {

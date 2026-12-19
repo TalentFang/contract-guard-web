@@ -1,11 +1,12 @@
 // 收银台逻辑：展示收款码、读取任务状态、校验兑换码解锁完整报告，并记录 pay 埋点。
-import { initSession, isMock, cfg } from './session.js';
-import { mountChrome, showError } from './ui.js';
+import { initSession, isMock, cfg, probeLocalStorage } from './session.js';
+import { mountChrome, showError, showStorageWarning } from './ui.js';
 import { redeemJob } from './api.js';
 import { track, trackWebOpenOnce } from './analytics.js';
 import * as store from './store.js';
 import { fetchAndApplyJob, errorKind } from './restore.js';
 
+probeLocalStorage();
 initSession();
 mountChrome('upload');
 trackWebOpenOnce();
@@ -27,6 +28,7 @@ const checkoutError = document.getElementById('checkoutError');
 const alreadyUnlocked = document.getElementById('alreadyUnlocked');
 const checkoutRetryBtn = document.getElementById('checkoutRetryBtn');
 const alreadyReportLink = document.getElementById('alreadyReportLink');
+const storageWarning = document.getElementById('storageWarning');
 
 // 读取 job_id（兼容 id 参数）
 const params = new URLSearchParams(location.search);
@@ -66,8 +68,12 @@ async function loadJobStatus() {
   }
   const res = await fetchAndApplyJob(jobId, { timeoutMs: 15000 });
   checking = false;
+  showStorageWarning(storageWarning);
   if (checkoutStatus) checkoutStatus.hidden = true;
   if (res.ok) {
+    // 成功后复位兑换表单与错误提示，保证 404/401 后重试成功时表单重新可见
+    if (checkoutBody) checkoutBody.hidden = false;
+    showError(checkoutError, '');
     const job = res.job || {};
     const done = job.status === 'done';
     const unlocked = done && Boolean(job.report && job.report.unlocked);
@@ -127,6 +133,7 @@ if (jobId) {
       const existing = store.getHistory().find((it) => it.id === String(jobId)) || null;
       store.upsertHistory({ ...(existing || {}), id: jobId, unlocked: true });
       store.removeJobCache(jobId);
+      showStorageWarning(storageWarning);
       showUnlocked();
       redeemSuccess.hidden = false;
       // 稍作停留后自动跳转报告页，用户也可以点击链接
@@ -155,6 +162,7 @@ if (jobId) {
   });
   if (checkoutRetryBtn) checkoutRetryBtn.addEventListener('click', loadJobStatus);
 
+  showStorageWarning(storageWarning);
   // 页面加载时校验任务状态与解锁态
   loadJobStatus();
 } else {
@@ -162,4 +170,5 @@ if (jobId) {
   jobIdText.textContent = '未指定';
   checkoutBody.hidden = true;
   noJobBox.hidden = false;
+  showStorageWarning(storageWarning);
 }

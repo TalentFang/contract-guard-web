@@ -74,11 +74,13 @@ const restored = await restore.fetchAndApplyJob(savedJobId);
 assert(restored.ok && restored.job.status === 'done', '刷新后调用 GET /jobs/{id} 恢复状态与解锁态');
 assert(store.getHistory().some((x) => x.id === savedJobId && x.status === 'done'), '历史记录保留');
 
-console.log('4) 失效 token 降级（真实 401）');
+console.log('4) 失效 token 降级（真实 401）与身份隔离');
 session.setToken('invalid-token-for-test');
 const badAuth = await restore.fetchAndApplyJob(savedJobId);
 assert(!badAuth.ok && badAuth.kind === 'unauthorized', `无效 token 识别为 unauthorized: ${badAuth.message}`);
-assert(store.getHistory().some((x) => x.id === savedJobId), '401 时保留本地历史与快照，不误删');
+assert(store.getJobSnapshot(savedJobId) === null, '身份变化后旧账号快照不可见（不泄露已解锁全文）');
+assert(store.getHistory(pair.user_id).some((x) => x.id === savedJobId), '401 不误删该用户本地历史（仅匿名/新账号不可见）');
+assert(!store.getHistory().some((x) => x.id === savedJobId), '未登录状态不返回他人历史记录');
 session.setToken(savedToken, pair.user_id);
 
 console.log('5) 删除任务（真实 DELETE 后 404 降级）');

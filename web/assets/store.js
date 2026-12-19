@@ -1,8 +1,10 @@
 // 本地状态持久化：当前任务、历史报告索引与报告快照（localStorage），用于刷新/切页后恢复。
-import { LS, getUserId } from './session.js';
+import { LS, getUserId, isLocalStorageAvailable, reportStorageWrite } from './session.js';
 
 const MAX_HISTORY = 30;
 const MAX_CACHE = 8;
+// 报告快照有效期：24 小时，过期后不再用于离线展示/断网回显。
+const SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
 
 function readJson(key, fallback) {
   try {
@@ -16,7 +18,13 @@ function readJson(key, fallback) {
 }
 
 function writeJson(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 存储满/隐私模式忽略 */ }
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    reportStorageWrite(true);
+  } catch {
+    // 存储满/隐私模式：标记本地存储不可用，页面据此提示用户
+    reportStorageWrite(false);
+  }
 }
 
 // 规范化单条历史记录，补齐默认字段。
@@ -52,13 +60,13 @@ function writeAllHistory(list) {
   return sorted;
 }
 
-// 按当前用户过滤历史记录（未知 owner 的本地记录也保留，避免扩展传 token 无 user_id 时丢数据）。
+// 按当前用户过滤历史记录：已登录保留本人与无 owner 的旧记录；未登录只展示匿名记录，避免泄露他人历史。
 export function getHistory(owner) {
   const current = owner !== undefined ? String(owner || '') : getUserId();
   const all = readAllHistory();
   const filtered = current
     ? all.filter((it) => !it.owner || it.owner === current)
-    : all;
+    : all.filter((it) => !it.owner);
   return filtered.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
@@ -101,8 +109,15 @@ export function markHistoryStatus(id, status) {
 export function getCurrentJob() {
   const raw = readJson(LS.currentJob, null);
   if (!raw) return null;
-  if (typeof raw === 'string') return { id: raw };
+  const current = getUserId();
+  if (typeof raw === 'string') {
+    // 旧版本仅保存 job id 字符串：仅匿名状态可恢复
+    return current ? null : { id: raw };
+  }
   if (typeof raw !== 'object' || !raw.id) return null;
+  const owner = String(raw.owner || '');
+  // owner 隔离：匿名与登录账号、不同账号之间互不展示“继续上次审查”
+  if (owner !== current) return null;
   return raw;
 }
 
@@ -110,11 +125,13 @@ export function setCurrentJob(job) {
   if (!job || !job.id) return null;
   const prev = getCurrentJob();
   const now = Date.now();
+  const sameId = prev && prev.id === String(job.id);
   const merged = {
-    ...(prev && prev.id === String(job.id) ? prev : {}),
+    ...(sameId ? prev : {}),
     ...job,
     id: String(job.id),
-    createdAt: job.createdAt || (prev && prev.id === String(job.id) ? prev.createdAt : '') || now,
+    owner: String(job.owner || (sameId ? prev.owner : '') || getUserId()),
+    createdAt: job.createdAt || (sameId ? prev.createdAt : '') || now,
     updatedAt: now,
   };
   writeJson(LS.currentJob, merged);
@@ -123,8 +140,11 @@ export function setCurrentJob(job) {
 
 export function clearCurrentJob(id) {
   try {
-    const cur = getCurrentJob();
-    if (!id || (cur && cur.id === String(id))) localStorage.removeItem(LS.currentJob);
+    // 直接读取原始值判断 id，避免当前账号与缓存 owner 不一致时无法清理
+    const raw = readJson(LS.currentJob, null);
+    if (!raw) return;
+    const rawId = typeof raw === 'string' ? raw : String(raw && raw.id ? raw.id : '');
+    if (!id || rawId === String(id)) localStorage.removeItem(LS.currentJob);
   } catch { /* ignore */ }
 }
 
@@ -137,14 +157,21 @@ function readCacheMap() {
 export function cacheJobSnapshot(job) {
   if (!job || !job.id || job.status !== 'done') return null;
   const map = readCacheMap();
+  const now = Date.now();
+  // 写入快照时附带 owner，读取时按 owner 隔离并清理过期项
   map[String(job.id)] = {
     id: String(job.id),
+    owner: String(job.owner !== undefined ? job.owner : getUserId()),
     status: 'done',
     filename: String(job.filename || job.title || ''),
     report: job.report || null,
-    savedAt: Date.now(),
+    savedAt: now,
   };
   const keys = Object.keys(map)
+    .filter((k) => {
+      const savedAt = Number(map[k] && map[k].savedAt) || 0;
+      return savedAt > 0 && now - savedAt <= SNAPSHOT_TTL_MS;
+    })
     .sort((a, b) => (map[b].savedAt || 0) - (map[a].savedAt || 0))
     .slice(0, MAX_CACHE);
   const next = {};
@@ -153,10 +180,37 @@ export function cacheJobSnapshot(job) {
   return next[String(job.id)];
 }
 
-export function getJobSnapshot(jobId) {
+export function getJobSnapshot(jobId, owner) {
   if (!jobId) return null;
   const map = readCacheMap();
-  return map[String(jobId)] || null;
+  const snap = map[String(jobId)];
+  if (!snap) return null;
+  const current = owner !== undefined ? String(owner || '') : getUserId();
+  // 快照必须与当前登录身份一致，杜绝旧账号已解锁全文被新账号/匿名状态看到
+  if (String(snap.owner || '') !== current) return null;
+  const savedAt = Number(snap.savedAt) || 0;
+  if (!savedAt || Date.now() - savedAt > SNAPSHOT_TTL_MS) {
+    // TTL 过期视为不可用，同时清理该过期快照
+    delete map[String(jobId)];
+    writeJson(LS.jobCache, map);
+    return null;
+  }
+  return snap;
+}
+
+// 清理全部报告快照（供登出/切账号或测试使用）。
+export function clearAllSnapshots() {
+  writeJson(LS.jobCache, {});
+}
+
+export function isStorageAvailable() {
+  return isLocalStorageAvailable();
+}
+
+export function storageWarning() {
+  return isStorageAvailable()
+    ? ''
+    : '本地存储不可用（可能处于隐私模式或存储空间已满），刷新或切换页面后历史记录与报告恢复可能丢失。';
 }
 
 export function removeJobCache(jobId) {
@@ -185,4 +239,4 @@ export function removeJobLocal(jobId) {
   clearCurrentJob(target);
 }
 
-export { MAX_HISTORY, MAX_CACHE };
+export { MAX_HISTORY, MAX_CACHE, SNAPSHOT_TTL_MS };

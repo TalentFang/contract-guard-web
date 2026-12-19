@@ -1,5 +1,5 @@
 // 公共页面框架：顶部固定免责声明、导航栏、Mock 开关与通用提示。
-import { isMock, setMockMode, clearToken, getToken } from './session.js';
+import { isMock, setMockMode, clearToken, getToken, isLocalStorageAvailable } from './session.js';
 
 const NAV = [
   { key: 'upload', label: '上传审查', href: '/upload' },
@@ -88,8 +88,20 @@ export function el(tag, className, text) {
 }
 
 export function showError(container, message) {
+  if (!container) return;
   container.textContent = message || '操作失败';
   container.hidden = !message;
+}
+
+// 本地存储写入失败时展示明确提示（隐私模式/配额已满场景）。
+export function showStorageWarning(container) {
+  if (!container) return false;
+  const unavailable = !isLocalStorageAvailable();
+  container.textContent = unavailable
+    ? '本地存储不可用（可能处于隐私模式或存储空间已满）：刷新或切换页面后历史记录与报告恢复可能丢失。'
+    : '';
+  container.hidden = !unavailable;
+  return unavailable;
 }
 
 const LEVEL_LABELS = { high: '高风险', medium: '中风险', low: '低风险' };
