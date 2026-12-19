@@ -1,4 +1,4 @@
-/* global wx */
+/* global wx, Page */
 // 上传页：选择 PDF/图片 → 隐私确认 → 上传 → 轮询解析/审查状态 → 跳转报告
 const config = require('../../config.js');
 const api = require('../../utils/api.js');
@@ -224,15 +224,32 @@ Page({
 
     let job;
     try {
+      // createJob 内部会串行追加文件、遇 409 自动等任务结束并重试，最终等任务 done/failed 后返回；
+      // onStatus 用于把中间状态（排队/解析/审查）实时回显到上传页
       job = await api.createJob(this.data.files, p => {
         // 按文件数折算总进度
         const total = p.total || 1;
         const percent = Math.min(100, Math.round(((p.index + (p.percent || 0) / 100) / total) * 100));
         this.setData({ uploadProgress: percent, uploadIndex: p.index + 1 });
+      }, {
+        onStatus: j => {
+          const status = (j && j.status) || '';
+          if (!status) return;
+          this.setData({ status, statusText: STATUS_TEXT[status] || '处理中…' });
+        }
       });
     } catch (err) {
-      this.setData({ submitting: false, uploading: false, error: (err && err.message) || '上传失败，请重试' });
-      tracker.track('upload_fail', { message: (err && err.message) || '' });
+      const message = (err && err.message) || '上传失败，请重试';
+      const pendingJobId = err && err.jobId;
+      this.setData({
+        submitting: false,
+        uploading: false,
+        error: message,
+        pendingJobId: pendingJobId || '',
+        canRetryReport: Boolean(pendingJobId),
+        showRetry: Boolean(pendingJobId)
+      });
+      tracker.track('upload_fail', { message });
       return;
     }
 
@@ -243,6 +260,25 @@ Page({
       status: job.status || 'queued',
       statusText: STATUS_TEXT[job.status || 'queued'] || '处理中…'
     });
+    // 多文件创建返回时任务已结束：done 直接进报告页，failed 展示失败原因
+    if (job.status === 'done') {
+      this.setData({ submitting: false, status: 'done', statusText: STATUS_TEXT.done });
+      tracker.track('report_open', { job_id: job.job_id, from: 'upload' });
+      wx.redirectTo({ url: `/pages/report/report?id=${encodeURIComponent(job.job_id)}` });
+      return;
+    }
+    if (job.status === 'failed') {
+      const message = job.error || '审查失败，请重新上传或稍后重试';
+      this.setData({
+        submitting: false,
+        status: 'failed',
+        statusText: STATUS_TEXT.failed,
+        error: message,
+        showRetry: false
+      });
+      return;
+    }
+    // Mock 等仍处于 queued 的情况继续走轮询
     this.startPolling(job.job_id);
   },
 

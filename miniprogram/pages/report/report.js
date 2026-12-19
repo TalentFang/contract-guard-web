@@ -1,4 +1,4 @@
-/* global wx */
+/* global wx, Page */
 // 报告页：展示 summary + 风险清单（未解锁仅 1 条完整内容，其余锁定）、兑换码解锁、删除
 const config = require('../../config.js');
 const api = require('../../utils/api.js');

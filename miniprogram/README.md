@@ -39,7 +39,9 @@ miniprogram/
 │   ├── report/                      # 报告：summary、风险清单、锁定占位、兑换解锁、删除
 │   ├── redeem/                      # 兑换码入口（可填写报告编号直接兑换，或暂存后上传自动预填）
 │   └── privacy/                     # 隐私政策
-└── tests/run.js                     # 纯 JS 单测（node miniprogram/tests/run.js）
+└── tests/
+    ├── run.js                       # 纯 JS 单测（node miniprogram/tests/run.js）
+    └── real_server.js               # 真实异步后端集成验证（需启动 uvicorn，见下）
 ```
 
 ## 三、每页手动验证步骤（Mock 模式，无需后端）
@@ -76,14 +78,33 @@ miniprogram/
 node miniprogram/tests/run.js
 ```
 
-覆盖：未解锁/已解锁报告视图裁剪与排序、summary 兜底、锁定占位、scene/UTM 解析与合并、Mock 开关、HTTP body 解析与错误抛出、Mock 状态机与解锁/删除流程、轮询 done/failed/超时/stop。
+覆盖：未解锁/已解锁报告视图裁剪与排序、summary 兜底、锁定占位、scene/UTM 解析与合并、Mock 开关、HTTP body 解析与错误抛出、Mock 状态机与解锁/删除流程、轮询 done/failed/超时/stop，以及 `api.createJob` 多文件追加遇 409 → 轮询到 done → 退避重试成功、409 重试超限抛错、最终任务 failed 返回。
+
+### 真实异步服务器集成验证（可选）
+
+单测用假后端驱动；`miniprogram/tests/real_server.js` 用 Node fetch 模拟 `wx.request/wx.uploadFile/wx.login`，直接驱动小程序 `utils/api.js` 请求真实 uvicorn：
+
+```sh
+# 在 contract-guard 后端仓库启动（不修改后端代码；使用独立临时库与上传目录）
+DEV_AUTH_ENABLED=true ALLOW_MOCK_PAYMENT=true WORKER_INLINE=true OCR_ENABLED=false \
+DATABASE_URL='sqlite+pysqlite:////tmp/cg-itest/test.db' UPLOAD_DIR='/tmp/cg-itest/uploads' \
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8137
+
+# 在小程序 worker 目录运行（传入 3 个 PDF 以验证多文件追加）
+API_BASE=http://127.0.0.1:8137 node miniprogram/tests/real_server.js a.pdf b.pdf c.pdf
+```
+
+脚本跑两个场景：A 正常路径（每次追加前先等上一轮 done）上传 3 个文件并断言最终 `done`、报告可查、可删除；B 用测试钩子跳过追加前等待（可配合后端慢 LLM 让任务停留在 reviewing），强制撞上真实 `409 任务正在处理`，验证自动轮询 + 退避重试后仍合并为同一任务并 `done`（日志会打印 `conflicts`）。
 
 ## 五、与 API.md 的对应关系 / 需后端配合点
 
 已按 `API.md` 契约实现，以下 4 点需后端确认或配合：
 
 1. **鉴权头约定**：契约只说明登录返回 `token`，未写明携带方式。小程序默认发送 `Authorization: Bearer <token>`（`utils/http.js`），401 时自动重新 `wx-login` 并重试一次。若后端使用其他头/字段请告知。
-2. **多文件上传**：`wx.uploadFile` 一次只能带一个 `file`，无法在单个 multipart 请求里放多个文件。当前实现：第 1 个文件 `POST /api/v1/jobs` 拿到 `job_id`；后续图片用同一端点并附带 formData `job_id` 期望后端合并到同一任务。如果后端不支持 `job_id` 合并参数，需要后端提供如 `POST /api/v1/jobs/{job_id}/files` 或约定字段名，否则多图会生成多个任务。
+2. **多文件上传（逐张追加）**：`wx.uploadFile` 一次只能带一个 `file`，无法在单个 multipart 请求里放多个文件。当前实现与后端一致：第 1 个文件 `POST /api/v1/jobs` 拿到 `job_id`；后续文件复用同一端点并带 `formData.job_id` 追加到同一任务。因后端在 `parsing/reviewing` 阶段会对追加返回 `409 任务正在处理，请稍后再追加文件`（或并发 revision 冲突 `409 任务状态已变化`），`utils/api.js` 的 `createJob` 会：
+   - 每次追加前先轮询 `GET /api/v1/jobs/{id}` 直到 `done/failed`（上一轮处理完成）；
+   - 追加请求若仍遇 409，则继续轮询到 `done/failed` 后按指数退避重试（`config.js` 可调 `appendPollIntervalMs`、`appendMaxAttempts`、`appendBackoffBaseMs`、`appendBackoffMaxMs`）；超过重试上限抛出带 `statusCode=409` 与 `jobId` 的错误；
+   - 全部文件合并完成后再次轮询直到 `done/failed` 才返回：`done` 返回 `{job_id, status:'done', job}`；`failed` 返回 `{job_id, status:'failed', error, job}`；轮询超时抛出 `code='POLL_TIMEOUT'` 且带 `jobId`，上传页会用该 id 允许继续到报告页查看。
 3. **未解锁报告字段**：前端按「`locked:true` 的条目隐藏，且最多只展示 1 条完整内容」做双重限制；即便后端未标 `locked` 也只展示 1 条。锁定条目的 `title` 建议留空或返回可展示的规则名，前端占位统一显示「锁定内容 #n」。
 4. **登录/环境**：`wx.login` 在游客 appid 下会失败，`config.allowDevLoginFallback` 默认开启时会用 `dev_<时间戳>` 作为 code 调 `/api/v1/auth/wx-login`（依赖后端 dev 回落接受任意非空 code）；生产环境应替换真实 AppID 并关闭该兜底。
 5. **未实现（超出 MVP）**：`GET /api/v1/jobs/{id}/export` 导出、历史报告列表、微信支付、web-view 外链隐私政策（当前为小程序内置页）、真实收款码图片（以客服微信 + 文案引导替代）。

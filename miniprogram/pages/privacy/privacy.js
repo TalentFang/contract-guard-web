@@ -1,4 +1,4 @@
-/* global wx */
+/* global wx, Page */
 // 隐私政策页：说明收集范围、用途、删除方式、免责声明
 const config = require('../../config.js');
 const tracker = require('../../utils/tracker.js');

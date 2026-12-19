@@ -1,4 +1,4 @@
-/* global wx */
+/* global wx, Page */
 // 兑换码入口页：有报告编号可直接兑换；没有则暂存兑换码并引导去上传
 const config = require('../../config.js');
 const api = require('../../utils/api.js');

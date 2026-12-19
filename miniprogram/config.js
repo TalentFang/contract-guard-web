@@ -15,6 +15,12 @@ module.exports = {
   pollIntervalMs: 1500,
   pollTimeoutMs: 120000,
 
+  // 多文件追加上传：任务处理中（409）时的轮询间隔、重试次数与退避（毫秒）
+  appendPollIntervalMs: 500,
+  appendMaxAttempts: 6,
+  appendBackoffBaseMs: 1000,
+  appendBackoffMaxMs: 8000,
+
   // 单次最多选择的文件数、单个文件最大体积（MB）
   maxFiles: 9,
   maxFileMb: 20,
