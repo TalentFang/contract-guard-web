@@ -35,6 +35,8 @@ const http = require('../utils/http.js');
 const poll = require('../utils/poll.js');
 const storage = require('../utils/storage.js');
 const env = require('../utils/env.js');
+const api = require('../utils/api.js');
+const auth = require('../utils/auth.js');
 
 console.log('\n[report.js]');
 test('未解锁只展示 1 条完整高风险，其余计入 lockedCount', () => {
@@ -256,6 +258,146 @@ console.log('\n[poll.js]');
     const callsAtStop = calls;
     await new Promise(r => setTimeout(r, 30));
     assert.strictEqual(calls, callsAtStop);
+  });
+
+  console.log('\n[api.js createJob 多文件追加]');
+
+  // 临时替身：用内存假后端驱动 api.createJob（HTTP/登录都走桩）
+  async function withFakeServer(handler, fn) {
+    const origEnsureLogin = auth.ensureLogin;
+    const origGetToken = auth.getToken;
+    const origUpload = http.upload;
+    const origRequest = http.request;
+    storage.clearMemory();
+    env.setMock(false);
+    auth.ensureLogin = async () => ({ token: 'test-token' });
+    auth.getToken = () => 'test-token';
+    http.upload = opts => Promise.resolve(handler.upload(opts));
+    http.request = opts => Promise.resolve(handler.get(opts));
+    try {
+      await fn();
+    } finally {
+      auth.ensureLogin = origEnsureLogin;
+      auth.getToken = origGetToken;
+      http.upload = origUpload;
+      http.request = origRequest;
+    }
+  }
+
+  await asyncTest('追加遇 409 → 轮询到 done → 退避后重试成功 → 最终等 done 返回', async () => {
+    const uploadCalls = [];
+    const getCalls = [];
+    const sleeps = [];
+    let appendAttempts = 0;
+    // 预置 GET 状态序列：等待第 1 个文件处理完、409 后等待、最终等待
+    const statuses = ['parsing', 'reviewing', 'done', 'done', 'parsing', 'done'];
+    const handler = {
+      upload(opts) {
+        uploadCalls.push({ formData: Object.assign({}, opts.formData), filePath: opts.filePath });
+        if (!opts.formData || !opts.formData.job_id) {
+          return { statusCode: 202, data: JSON.stringify({ job_id: 'job-1', status: 'queued' }) };
+        }
+        appendAttempts += 1;
+        if (appendAttempts === 1) {
+          return { statusCode: 409, data: JSON.stringify({ detail: '任务正在处理，请稍后再追加文件' }) };
+        }
+        return { statusCode: 202, data: JSON.stringify({ job_id: 'job-1', status: 'queued' }) };
+      },
+      get(opts) {
+        getCalls.push(opts.path);
+        const status = statuses.shift() || 'done';
+        return { statusCode: 200, data: JSON.stringify({ id: 'job-1', status, report: { unlocked: false, risks: [] } }) };
+      }
+    };
+    const statusUpdates = [];
+    let result = null;
+    await withFakeServer(handler, async () => {
+      result = await api.createJob(
+        [{ path: '/tmp/a.pdf' }, { path: '/tmp/b.pdf' }],
+        null,
+        {
+          pollIntervalMs: 1,
+          appendBackoffBaseMs: 10,
+          appendTimeoutMs: 1000,
+          sleep: ms => { sleeps.push(ms); return Promise.resolve(); },
+          onStatus: j => statusUpdates.push(j.status)
+        }
+      );
+    });
+    assert.strictEqual(result.job_id, 'job-1');
+    assert.strictEqual(result.status, 'done');
+    assert.strictEqual(result.job.status, 'done');
+    assert.strictEqual(uploadCalls.length, 3);
+    assert.deepStrictEqual(uploadCalls[0].formData, {});
+    assert.strictEqual(uploadCalls[1].formData.job_id, 'job-1');
+    assert.strictEqual(uploadCalls[2].formData.job_id, 'job-1');
+    assert.strictEqual(appendAttempts, 2);
+    // 539 前先等上一次处理完成，409 后再次轮询
+    assert.ok(getCalls.length >= 4);
+    // 轮询间隔 1ms 的 sleep 若干，重试退避为 10ms
+    assert.deepStrictEqual(sleeps.filter(ms => ms !== 1), [10]);
+    assert.ok(statusUpdates.includes('parsing'));
+    assert.strictEqual(statusUpdates[statusUpdates.length - 1], 'done');
+  });
+
+  await asyncTest('追加持续 409 时按指数退避重试并在上限后抛错', async () => {
+    const uploadCalls = [];
+    const sleeps = [];
+    const handler = {
+      upload(opts) {
+        uploadCalls.push(opts);
+        if (!opts.formData || !opts.formData.job_id) {
+          return { statusCode: 202, data: JSON.stringify({ job_id: 'job-2', status: 'queued' }) };
+        }
+        return { statusCode: 409, data: JSON.stringify({ detail: '任务状态已变化，请刷新后重试' }) };
+      },
+      get() {
+        return { statusCode: 200, data: JSON.stringify({ id: 'job-2', status: 'done' }) };
+      }
+    };
+    let caught = null;
+    await withFakeServer(handler, async () => {
+      try {
+        await api.createJob(
+          [{ path: '/tmp/a.pdf' }, { path: '/tmp/b.pdf' }],
+          null,
+          {
+            pollIntervalMs: 1,
+            appendBackoffBaseMs: 10,
+            appendBackoffMaxMs: 100,
+            appendMaxAttempts: 3,
+            appendTimeoutMs: 1000,
+            sleep: ms => { sleeps.push(ms); return Promise.resolve(); }
+          }
+        );
+      } catch (err) {
+        caught = err;
+      }
+    });
+    assert.ok(caught);
+    assert.strictEqual(caught.statusCode, 409);
+    assert.strictEqual(caught.jobId, 'job-2');
+    assert.strictEqual(caught.message, '任务状态已变化，请刷新后重试');
+    // 1 次首个文件 + 3 次追加尝试
+    assert.strictEqual(uploadCalls.length, 4);
+    assert.deepStrictEqual(sleeps, [10, 20]);
+  });
+
+  await asyncTest('全部文件合并后任务 failed 时返回 failed 信息', async () => {
+    const handler = {
+      upload() {
+        return { statusCode: 202, data: JSON.stringify({ job_id: 'job-3', status: 'queued' }) };
+      },
+      get() {
+        return { statusCode: 200, data: JSON.stringify({ id: 'job-3', status: 'failed', error: '处理失败，请稍后重试' }) };
+      }
+    };
+    let result = null;
+    await withFakeServer(handler, async () => {
+      result = await api.createJob([{ path: '/tmp/a.pdf' }], null, { pollIntervalMs: 1, appendTimeoutMs: 1000 });
+    });
+    assert.strictEqual(result.status, 'failed');
+    assert.strictEqual(result.error, '处理失败，请稍后重试');
   });
 
   console.log(`\n测试完成：通过 ${passed}，失败 ${failed}`);

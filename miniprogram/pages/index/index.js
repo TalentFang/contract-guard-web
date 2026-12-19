@@ -1,4 +1,4 @@
-/* global wx */
+/* global wx, Page */
 // 首页：用途说明、免费额度、免责声明、上传/兑换码/隐私政策入口
 const config = require('../../config.js');
 const tracker = require('../../utils/tracker.js');
