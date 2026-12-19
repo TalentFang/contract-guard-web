@@ -2,8 +2,8 @@
 window.CG_CONFIG = {
   // 后端 FastAPI 基地址（API.md 默认）
   API_BASE: 'http://localhost:8000',
-  // 收银台展示的收款码图片（请替换为真实收款码；当前为占位图）
-  PAYMENT_QR_URL: '/assets/payment-qr.svg',
+  // 收银台展示的收款码图片（主人提供的真实支付宝收款码）
+  PAYMENT_QR_URL: '/assets/payment-qr.jpg',
   // 可选：埋点上报地址（POST JSON）。API.md 未定义埋点接口，默认留空仅控制台/本地记录。
   ANALYTICS_ENDPOINT: '',
   // 是否默认开启离线演示 Mock
