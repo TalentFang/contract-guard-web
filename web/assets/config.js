@@ -1,11 +1,18 @@
-// 网页端运行配置（可直接修改此文件；也可通过 URL ?mock=1 或 localStorage 覆盖）。
-window.CG_CONFIG = {
-  // 后端 FastAPI 基地址（API.md 默认）
-  API_BASE: 'http://localhost:8000',
-  // 收银台展示的收款码图片（主人提供的真实支付宝收款码）
-  PAYMENT_QR_URL: '/assets/payment-qr.jpg',
-  // 可选：埋点上报地址（POST JSON）。API.md 未定义埋点接口，默认留空仅控制台/本地记录。
-  ANALYTICS_ENDPOINT: '',
-  // 是否默认开启离线演示 Mock
-  MOCK_DEFAULT: false,
-};
+// 网页端运行配置（本地默认；生产部署通过运行时注入 / 构建覆盖，保留本地开发默认）。
+// 部署方可在本脚本之前预置 window.CG_CONFIG（例如服务端渲染或 <script> 注入），此处按字段合并保留。
+(function () {
+  var defaults = {
+    // 后端 FastAPI 基地址：留空表示同源（生产由 Caddy/Nginx 把 /api 反代到后端）；
+    // 本地静态开发（http://localhost:5173）由 session.js 自动回退到 http://localhost:8000
+    API_BASE: '',
+    // 收银台收款码图片 URL：仓库不保存真实收款码；部署期由服务端按环境变量注入，
+    // 留空时 checkout.js 回退到占位图 /assets/payment-qr.svg
+    PAYMENT_QR_URL: '',
+    // 可选：埋点上报地址（POST JSON）。默认留空仅控制台/本地记录。
+    ANALYTICS_ENDPOINT: '',
+    // 是否默认开启离线演示 Mock
+    MOCK_DEFAULT: false,
+  };
+  var injected = (typeof window !== 'undefined' && window.CG_CONFIG) || {};
+  window.CG_CONFIG = Object.assign(defaults, injected);
+})();

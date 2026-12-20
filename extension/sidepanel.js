@@ -1,7 +1,7 @@
 /* global chrome */
 // 侧边栏：配对登录、轮询任务、展示风险清单（免费 1 条 + 其余锁定）、跳页高亮、一键删除。
 import {
-  getSettings, saveSettings, getAuth, setAuth, clearAuth,
+  DEFAULTS, getSettings, saveSettings, getAuth, setAuth, clearAuth,
   getCurrentJobId, setCurrentJobId, getCurrentDoc,
 } from './lib/config.js';
 import {
@@ -56,7 +56,7 @@ const els = {
 };
 
 const state = {
-  settings: { apiBase: 'http://localhost:8000', webBase: 'http://localhost:5173', mockMode: false },
+  settings: { ...DEFAULTS },
   token: '',
   userId: '',
   doc: null,
@@ -80,6 +80,8 @@ function showToast(msg, ms = 2400) {
 // ---------- 设置与登录 ----------
 
 function fillSettingsForm() {
+  els.apiBaseInput.placeholder = DEFAULTS.apiBase;
+  els.webBaseInput.placeholder = DEFAULTS.webBase;
   els.apiBaseInput.value = state.settings.apiBase;
   els.webBaseInput.value = state.settings.webBase;
   els.mockToggle.checked = state.settings.mockMode;
@@ -514,7 +516,7 @@ function buildWebUrl(path) {
   const url = new URL(`${state.settings.webBase}${path}`);
   const parts = [];
   if (state.token) parts.push(`token=${encodeURIComponent(state.token)}`);
-  if (state.settings.apiBase !== 'http://localhost:8000') {
+  if (state.settings.apiBase !== DEFAULTS.apiBase) {
     parts.push(`api=${encodeURIComponent(state.settings.apiBase)}`);
   }
   if (state.settings.mockMode) parts.push('mock=1');
@@ -557,8 +559,8 @@ async function openWeb() {
 }
 
 async function handleSaveSettings() {
-  const apiBase = els.apiBaseInput.value.trim() || 'http://localhost:8000';
-  const webBase = els.webBaseInput.value.trim() || 'http://localhost:5173';
+  const apiBase = els.apiBaseInput.value.trim() || DEFAULTS.apiBase;
+  const webBase = els.webBaseInput.value.trim() || DEFAULTS.webBase;
   const mockMode = els.mockToggle.checked;
   await saveSettings({ apiBase, webBase, mockMode });
   state.settings = { apiBase: apiBase.replace(/\/+$/, ''), webBase: webBase.replace(/\/+$/, ''), mockMode };

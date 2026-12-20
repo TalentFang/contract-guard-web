@@ -60,11 +60,11 @@ function fail(status, message) {
   throw err;
 }
 
-// 生成 8 位十六进制配对码，与后端契约格式保持一致。
-function randomHex8() {
-  const bytes = new Uint8Array(4);
+// 生成 32 位大写十六进制配对码（128bit 熵），与后端契约格式保持一致。
+function randomPairCode() {
+  const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
 function extractQuote(text, keyword) {
@@ -145,7 +145,7 @@ export async function mockHandle(path, options = {}) {
   if (path === '/api/v1/health') return { ok: true };
 
   if (path === '/api/v1/auth/pair-code' && method === 'POST') {
-    const code = randomHex8();
+    const code = randomPairCode();
     const token = `mock-token-${Math.random().toString(36).slice(2, 12)}`;
     const userId = 'mock-user';
     state.pairCodes = state.pairCodes || {};
@@ -156,11 +156,11 @@ export async function mockHandle(path, options = {}) {
 
   if (path === '/api/v1/auth/pair' && method === 'POST') {
     const body = typeof options.body === 'string' ? JSON.parse(options.body) : (options.body || {});
-    const code = String(body.code || '').trim().toLowerCase();
-    if (!/^[0-9a-f]{8}$/.test(code)) fail(400, '配对码格式不正确（应为 8 位十六进制）');
+    const code = String(body.code || '').trim();
+    if (!/^[0-9A-F]{32}$/.test(code)) fail(400, '配对码格式不正确（应为 32 位十六进制）');
     const entry = state.pairCodes && state.pairCodes[code];
     const expiresAt = entry && typeof entry === 'object' ? entry.expiresAt : entry;
-    if (!entry || !expiresAt || expiresAt < now) fail(400, '配对码无效或已过期');
+    if (!entry || !expiresAt || expiresAt < now) fail(400, '配对码无效或已使用');
     return {
       token: (typeof entry === 'object' && entry.token) || `mock-token-${Math.random().toString(36).slice(2, 12)}`,
       user_id: (typeof entry === 'object' && entry.userId) || 'mock-user',
@@ -223,7 +223,7 @@ export async function mockHandle(path, options = {}) {
     if (!job) fail(404, '任务不存在或已删除');
     const body = typeof options.body === 'string' ? JSON.parse(options.body) : (options.body || {});
     const code = String(body.code || '').trim().toUpperCase();
-    // 兑换码统一以 CG- 开头，与 8 位十六进制配对码区分。
+    // 兑换码统一以 CG- 开头，与 32 位十六进制配对码区分。
     const valid = code === 'CG-MOCK' || /^CG-[A-Z0-9-]{4,}$/.test(code);
     if (!valid) fail(400, '兑换码无效或已被使用');
     job.unlocked = true;

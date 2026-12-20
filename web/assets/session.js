@@ -65,16 +65,60 @@ export function getClientId() {
   return id;
 }
 
+function isLocalHostname(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]';
+}
+
+// 仅本地开发页允许 localStorage/URL 覆盖 API 地址与 Mock 开关，防止生产环境 token 被外发到任意地址。
+function isLocalPage() {
+  const info = currentLocationInfo();
+  return Boolean(info && isLocalHostname(info.hostname));
+}
+
+// 当前页面的协议/主机信息（浏览器 location 或测试 shim 的最小兼容）。
+function currentLocationInfo() {
+  if (typeof location === 'undefined' || !location) return null;
+  try {
+    const origin = (location.origin || (location.href ? new URL(location.href).origin : '')).replace(/\/+$/, '');
+    if (!origin) return null;
+    const parsed = new URL(origin);
+    return {
+      protocol: location.protocol || parsed.protocol,
+      hostname: location.hostname || parsed.hostname,
+      origin,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function getApiBase() {
-  const base = safeGet(LS.apiBase) || cfg().API_BASE || 'http://localhost:8000';
-  return base.replace(/\/+$/, '');
+  const stored = isLocalPage() ? safeGet(LS.apiBase) : '';
+  const configured = (stored || cfg().API_BASE || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  // 生产部署默认同源（反代 /api）；本地开发自动回退到同主机的 8000 端口，保留本地默认体验。
+  const info = currentLocationInfo();
+  if (info) {
+    if (isLocalHostname(info.hostname)) {
+      const host = info.hostname === '::1' || info.hostname === '[::1]' ? '127.0.0.1' : info.hostname;
+      return `${info.protocol}//${host}:8000`;
+    }
+    return info.origin;
+  }
+  return 'http://localhost:8000';
 }
 
 export function setApiBase(base) {
+  if (!isLocalPage()) return;
   if (base) safeSet(LS.apiBase, String(base).replace(/\/+$/, ''));
 }
 
+export function clearApiBase() {
+  try { localStorage.removeItem(LS.apiBase); } catch { reportStorageWrite(false); }
+}
+
 export function isMock() {
+  if (!isLocalPage()) return false;
   const v = safeGet(LS.mock);
   if (v === '1') return true;
   if (v === '0') return false;
@@ -82,6 +126,7 @@ export function isMock() {
 }
 
 export function setMockMode(on) {
+  if (!isLocalPage()) return;
   safeSet(LS.mock, on ? '1' : '0');
 }
 
@@ -163,14 +208,24 @@ export function initSession() {
     if (incomingUser) setToken(incomingToken, incomingUser);
     else setToken(incomingToken);
   }
-  const incomingApi = hash.get('api');
+  const local = isLocalPage();
+  if (!local) {
+    // 生产环境不允许旧缓存/URL 覆盖 API 地址或开启 Mock，避免 token 被发送到第三方。
+    clearApiBase();
+    try { localStorage.removeItem(LS.mock); } catch { /* ignore */ }
+  }
+  const incomingApi = local ? hash.get('api') : '';
   if (incomingApi) setApiBase(incomingApi);
-  if (hash.get('mock') === '1' || search.get('mock') === '1') safeSet(LS.mock, '1');
+  if (local && (hash.get('mock') === '1' || search.get('mock') === '1')) safeSet(LS.mock, '1');
 
   // 清理地址栏中的敏感 token 与临时开关，保留业务 query（如 checkout 的 job_id）
-  if (incomingToken || incomingApi || hash.has('mock')) {
+  if (incomingToken || hash.has('api') || hash.has('mock') || search.has('api') || search.has('mock')) {
     try {
-      history.replaceState(null, '', location.pathname + location.search);
+      const q = new URLSearchParams(location.search);
+      q.delete('api');
+      q.delete('mock');
+      const qs = q.toString();
+      history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
     } catch { /* ignore */ }
   }
 }

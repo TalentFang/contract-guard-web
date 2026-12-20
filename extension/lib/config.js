@@ -1,10 +1,17 @@
 /* global chrome */
 // 扩展配置读写：API 地址、Web 地址、Mock 开关与登录态均保存在 chrome.storage.local。
+// 默认连接本地后端；生产域名由部署脚本 extension/scripts/configure.mjs 注入本文件的 DEFAULTS
+// （同时更新 manifest host_permissions），运行时也可在扩展设置中修改。
 export const DEFAULTS = {
   apiBase: 'http://localhost:8000',
   webBase: 'http://localhost:5173',
   mockMode: false,
 };
+
+function normalizeBase(value, fallback) {
+  const v = String(value || '').trim().replace(/\/+$/, '');
+  return v || String(fallback || '').replace(/\/+$/, '');
+}
 
 export async function getSettings() {
   const stored = await chrome.storage.local.get([
@@ -13,16 +20,16 @@ export async function getSettings() {
     'cg_mock_mode',
   ]);
   return {
-    apiBase: (stored.cg_api_base || DEFAULTS.apiBase).replace(/\/+$/, ''),
-    webBase: (stored.cg_web_base || DEFAULTS.webBase).replace(/\/+$/, ''),
+    apiBase: normalizeBase(stored.cg_api_base || DEFAULTS.apiBase, DEFAULTS.apiBase),
+    webBase: normalizeBase(stored.cg_web_base || DEFAULTS.webBase, DEFAULTS.webBase),
     mockMode: Boolean(stored.cg_mock_mode),
   };
 }
 
 export async function saveSettings(patch) {
   const data = {};
-  if (patch.apiBase !== undefined) data.cg_api_base = patch.apiBase.trim().replace(/\/+$/, '');
-  if (patch.webBase !== undefined) data.cg_web_base = patch.webBase.trim().replace(/\/+$/, '');
+  if (patch.apiBase !== undefined) data.cg_api_base = normalizeBase(patch.apiBase, DEFAULTS.apiBase);
+  if (patch.webBase !== undefined) data.cg_web_base = normalizeBase(patch.webBase, DEFAULTS.webBase);
   if (patch.mockMode !== undefined) data.cg_mock_mode = Boolean(patch.mockMode);
   await chrome.storage.local.set(data);
 }

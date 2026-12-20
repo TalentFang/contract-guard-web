@@ -400,6 +400,36 @@ console.log('\n[poll.js]');
     assert.strictEqual(result.error, '处理失败，请稍后重试');
   });
 
+  await asyncTest('P0-2/P0-4：不硬编码客服微信、配置可覆盖、生产默认关闭 dev 登录且空配置隐藏入口', async () => {
+    const fs = require('fs');
+    const path = require('path');
+    const root = path.resolve(__dirname, '..');
+    const cfgSource = fs.readFileSync(path.join(root, 'config.js'), 'utf8');
+    assert.doesNotMatch(cfgSource, /contract_guard_kf/);
+    assert.match(cfgSource, /customerWechat:\s*''/);
+    assert.match(cfgSource, /allowDevLoginFallback:\s*false/);
+    assert.match(cfgSource, /require\('\.\/config\.override\.js'\)/);
+    assert.match(cfgSource, /apiBase:\s*'http:\/\/localhost:8000'/);
+    const cfg = require('../config.js');
+    assert.strictEqual(cfg.customerWechat, '');
+    assert.strictEqual(cfg.allowDevLoginFallback, false);
+    const example = fs.readFileSync(path.join(root, 'config.override.example.js'), 'utf8');
+    assert.match(example, /https:\/\/api\.example\.com/);
+    assert.match(example, /占位/);
+    const redeemWxml = fs.readFileSync(path.join(root, 'pages/redeem/redeem.wxml'), 'utf8');
+    const reportWxml = fs.readFileSync(path.join(root, 'pages/report/report.wxml'), 'utf8');
+    const privacyWxml = fs.readFileSync(path.join(root, 'pages/privacy/privacy.wxml'), 'utf8');
+    assert.match(redeemWxml, /wx:if="\{\{customerWechat\}\}"/);
+    assert.match(reportWxml, /wx:if="\{\{customerWechat\}\}"/);
+    assert.match(privacyWxml, /wx:if="\{\{customerWechat\}\}"/);
+    assert.match(privacyWxml, /第三方大语言模型/);
+    const redeemJs = fs.readFileSync(path.join(root, 'pages/redeem/redeem.js'), 'utf8');
+    assert.match(redeemJs, /if \(!config\.customerWechat\)/);
+    const reportJs = fs.readFileSync(path.join(root, 'pages/report/report.js'), 'utf8');
+    assert.match(reportJs, /if \(!config\.customerWechat\)/);
+    assert.ok(fs.existsSync(path.join(root, 'config.override.example.js')));
+  });
+
   console.log(`\n测试完成：通过 ${passed}，失败 ${failed}`);
   process.exit(failed ? 1 : 0);
 })();

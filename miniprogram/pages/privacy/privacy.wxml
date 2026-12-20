@@ -28,8 +28,9 @@
   </view>
 
   <view class="card">
-    <view class="section-title">五、第三方服务</view>
-    <view class="p">登录使用微信开放能力；文件解析与审查由我们的后端服务完成；除法律法规要求外，不会向其他第三方提供你的文件内容。</view>
+    <view class="section-title">五、第三方服务与 AI 模型处理</view>
+    <view class="p">登录使用微信开放能力；文件解析与审查由我们的后端服务完成。</view>
+    <view class="p">为生成风险提示报告，你上传的合同文本（经解析/OCR 提取后）会发送给后端配置的第三方大语言模型（LLM）服务商用于本次审查推理。我们不会向其他第三方提供你的文件内容，法律法规另有要求的除外。</view>
   </view>
 
   <view class="card">
@@ -40,6 +41,7 @@
 
   <view class="card">
     <view class="section-title">七、联系我们</view>
-    <view class="p">客服微信：<text class="wechat" bindtap="copyContact">{{customerWechat}}</text>（点击复制）</view>
+    <view wx:if="{{customerWechat}}" class="p">客服微信：<text class="wechat" bindtap="copyContact">{{customerWechat}}</text>（点击复制）</view>
+    <view wx:else class="p">如对本隐私政策或数据处理有疑问，请通过你获取本服务的渠道联系我们。</view>
   </view>
 </view>

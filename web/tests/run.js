@@ -23,7 +23,7 @@ globalThis.localStorage = makeStorage();
 globalThis.window = {
   CG_CONFIG: {
     API_BASE: 'http://localhost:8000',
-    PAYMENT_QR_URL: '/assets/payment-qr.jpg',
+    PAYMENT_QR_URL: '',
     ANALYTICS_ENDPOINT: '',
     MOCK_DEFAULT: false,
   },
@@ -238,7 +238,8 @@ await test('Mock 模式端到端：配对码保存 token → 上传持久化 →
   resetEnv();
   session.setMockMode(true);
   const pair = await api.createPairCode();
-  assert.match(pair.code, /^[0-9a-f]{8}$/);
+  assert.match(pair.code, /^[0-9A-F]{32}$/);
+  assert.equal(new Set(pair.code).size > 6, true, '配对码应为高熵随机值');
   session.setToken(pair.token, pair.user_id);
   assert.equal(session.getToken(), pair.token);
 
@@ -432,6 +433,7 @@ await test('hidden 属性样式优先级：组件 display 规则不得让 hidden
   assert.match(reportHtml, /<a id="reLoginLink"[^>]*hidden>/);
   const checkoutHtml = fs.readFileSync(path.join(WEB_ROOT, 'checkout.html'), 'utf8');
   assert.match(checkoutHtml, /<button id="checkoutRetryBtn"[^>]*hidden>/);
+  assert.match(checkoutHtml, /id="redeemInput"[^>]*maxlength="128"/);
   const reportJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/report.js'), 'utf8');
   assert.match(reportJs, /printBtn\.hidden = true/);
   assert.match(reportJs, /retryBtn\.hidden = true/);
@@ -439,9 +441,69 @@ await test('hidden 属性样式优先级：组件 display 规则不得让 hidden
   assert.match(checkoutJs, /if \(res\.ok\) \{[\s\S]*?checkoutRetryBtn\.hidden = true;/);
 });
 
-await test('静态检查：合规文案、真实收款码配置与关键恢复/历史 DOM 入口齐全', async () => {
+await test('P0-2/P0-1：配置支持生产同源/运行时注入并保留本地开发默认，收款码回退占位图', async () => {
+  resetEnv();
+  const cfg = globalThis.window.CG_CONFIG;
+  const savedCfg = { ...cfg };
+  const savedOrigin = location.origin;
+  try {
+    // 本地静态服务（127.0.0.1:5173）未配置 API_BASE 时回退到同主机 8000 端口
+    cfg.API_BASE = '';
+    location.origin = 'http://127.0.0.1:5173';
+    assert.equal(session.getApiBase(), 'http://127.0.0.1:8000');
+    // 生产同源部署：使用当前 origin（由反代 /api 到后端）
+    location.origin = 'https://contractguard.example.com';
+    assert.equal(session.getApiBase(), 'https://contractguard.example.com');
+    // 生产环境忽略 localStorage.apiBase，显式运行时配置优先
+    localStorage.setItem('cg_api_base', 'https://evil.example.com');
+    assert.equal(session.getApiBase(), 'https://contractguard.example.com');
+    session.setApiBase('https://evil.example.com');
+    assert.equal(localStorage.getItem('cg_api_base'), 'https://evil.example.com');
+    cfg.API_BASE = 'https://api.example.com';
+    assert.equal(session.getApiBase(), 'https://api.example.com');
+
+    // 生产环境忽略 URL ?api=/?mock=，且保留业务 query；token 仍可接收
+    history.replaceState = () => {};
+    location.search = '?job_id=keep-me&mock=1&api=http://evil.example.com';
+    location.hash = '#token=prod-token&api=http%3A%2F%2Fevil.example.com&mock=1';
+    session.setToken('');
+    localStorage.removeItem('cg_mock_mode');
+    session.initSession();
+    assert.equal(session.getApiBase(), 'https://api.example.com');
+    assert.equal(session.isMock(), false);
+    assert.equal(localStorage.getItem('cg_mock_mode'), null);
+    assert.equal(localStorage.getItem('cg_api_base'), null);
+    assert.equal(session.getToken(), 'prod-token');
+
+    // 本地开发 host 仍允许存储/URL 覆盖与 Mock
+    location.origin = 'http://127.0.0.1:5173';
+    location.search = '';
+    location.hash = '#api=http%3A%2F%2F127.0.0.1%3A9000&mock=1';
+    session.initSession();
+    assert.equal(session.getApiBase(), 'http://127.0.0.1:9000');
+    assert.equal(session.isMock(), true);
+  } finally {
+    session.clearApiBase();
+    history.replaceState = () => {};
+    location.origin = savedOrigin;
+    location.search = '';
+    location.hash = '';
+    localStorage.removeItem('cg_mock_mode');
+    Object.assign(cfg, savedCfg);
+  }
+
   const config = fs.readFileSync(path.join(WEB_ROOT, 'assets/config.js'), 'utf8');
-  assert.match(config, /PAYMENT_QR_URL:\s*'\/assets\/payment-qr\.jpg'/);
+  assert.match(config, /API_BASE:\s*''/);
+  assert.match(config, /PAYMENT_QR_URL:\s*''/);
+  assert.doesNotMatch(config, /payment-qr\.jpg/);
+  assert.equal(fs.existsSync(path.join(WEB_ROOT, 'assets/payment-qr.svg')), true, '占位图应保留供回退');
+  const checkoutJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/checkout.js'), 'utf8');
+  assert.match(checkoutJs, /cfg\(\)\.PAYMENT_QR_URL \|\| '\/assets\/payment-qr\.svg'/);
+  const privacyHtml = fs.readFileSync(path.join(WEB_ROOT, 'privacy.html'), 'utf8');
+  assert.match(privacyHtml, /第三方[\s\S]*大语言模型|第三方 AI 模型/);
+});
+
+await test('静态检查：合规文案与关键恢复/历史 DOM 入口齐全', async () => {
   for (const file of ['index.html', 'upload.html', 'report.html', 'checkout.html', 'privacy.html']) {
     const html = fs.readFileSync(path.join(WEB_ROOT, file), 'utf8');
     assert.match(html, /辅助参考，不构成法律意见/, `${file} 应保留合规文案`);
