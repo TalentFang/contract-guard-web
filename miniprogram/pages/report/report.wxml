@@ -74,8 +74,8 @@
         </view>
       </view>
       <view class="buy-guide">
-        <view class="buy-text">没有兑换码？添加客服微信获取：<text class="buy-wechat">{{customerWechat}}</text></view>
-        <button class="btn-ghost" bindtap="showContact">复制客服微信 / 查看收款说明</button>
+        <view wx:if="{{customerWechat}}" class="buy-text">没有兑换码？添加客服微信获取：<text class="buy-wechat">{{customerWechat}}</text></view>
+        <button wx:if="{{customerWechat}}" class="btn-ghost" bindtap="showContact">复制客服微信 / 查看收款说明</button>
         <view class="buy-note">{{purchaseNote}}</view>
       </view>
     </view>

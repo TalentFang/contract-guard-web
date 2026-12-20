@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderConfigScript, normalizePaymentQrUrl } from '../config-inject.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
@@ -23,7 +24,7 @@ globalThis.localStorage = makeStorage();
 globalThis.window = {
   CG_CONFIG: {
     API_BASE: 'http://localhost:8000',
-    PAYMENT_QR_URL: '/assets/payment-qr.jpg',
+    PAYMENT_QR_URL: '',
     ANALYTICS_ENDPOINT: '',
     MOCK_DEFAULT: false,
   },
@@ -439,9 +440,34 @@ await test('hidden 属性样式优先级：组件 display 规则不得让 hidden
   assert.match(checkoutJs, /if \(res\.ok\) \{[\s\S]*?checkoutRetryBtn\.hidden = true;/);
 });
 
-await test('静态检查：合规文案、真实收款码配置与关键恢复/历史 DOM 入口齐全', async () => {
+await test('P0-1：仓库不含真实收款码，PAYMENT_QR_URL 由部署环境运行时注入并回退占位图', async () => {
   const config = fs.readFileSync(path.join(WEB_ROOT, 'assets/config.js'), 'utf8');
-  assert.match(config, /PAYMENT_QR_URL:\s*'\/assets\/payment-qr\.jpg'/);
+  assert.match(config, /PAYMENT_QR_URL:\s*''/);
+  assert.doesNotMatch(config, /payment-qr\.jpg/);
+  assert.equal(fs.existsSync(path.join(WEB_ROOT, 'assets/payment-qr.jpg')), false, '真实收款码图片不得存在于仓库');
+  assert.equal(fs.existsSync(path.join(WEB_ROOT, 'assets/payment-qr.svg')), true, '占位图应保留供回退');
+  const checkoutJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/checkout.js'), 'utf8');
+  assert.match(checkoutJs, /cfg\(\)\.PAYMENT_QR_URL \|\| '\/assets\/payment-qr\.svg'/);
+  const serverJs = fs.readFileSync(path.join(WEB_ROOT, 'server.mjs'), 'utf8');
+  assert.match(serverJs, /renderConfigScript\(source, process\.env\)/);
+  // 环境变量注入：合法地址注入 config.js 末尾，未配置/非法地址回退为空串
+  const src = "window.CG_CONFIG = { PAYMENT_QR_URL: '' };\n";
+  const injected = renderConfigScript(src, { PAYMENT_QR_URL: 'https://cdn.example.com/qr.png' });
+  assert.match(injected, /window\.CG_CONFIG\.PAYMENT_QR_URL = "https:\/\/cdn\.example\.com\/qr\.png"/);
+  assert.match(renderConfigScript(src, {}), /window\.CG_CONFIG\.PAYMENT_QR_URL = ""/);
+  assert.match(renderConfigScript(src, { PAYMENT_QR_URL: '/pay/qr.png' }), /PAYMENT_QR_URL = "\/pay\/qr\.png"/);
+  assert.equal(normalizePaymentQrUrl('javascript:alert(1)'), '');
+  assert.equal(normalizePaymentQrUrl('//evil.example/qr.png'), '');
+  assert.equal(normalizePaymentQrUrl(''), '');
+  // 执行注入脚本，确认覆盖到 window.CG_CONFIG
+  const sandbox = { window: { CG_CONFIG: { PAYMENT_QR_URL: '' } } };
+  assert.doesNotThrow(() => new Function('window', renderConfigScript(src, { PAYMENT_QR_URL: 'https://cdn.example.com/qr.png' }))(sandbox.window));
+  assert.equal(sandbox.window.CG_CONFIG.PAYMENT_QR_URL, 'https://cdn.example.com/qr.png');
+});
+
+await test('静态检查：合规文案、隐私披露与关键恢复/历史 DOM 入口齐全', async () => {
+  const privacyHtml = fs.readFileSync(path.join(WEB_ROOT, 'privacy.html'), 'utf8');
+  assert.match(privacyHtml, /第三方[\s\S]*大语言模型|第三方 AI 模型/);
   for (const file of ['index.html', 'upload.html', 'report.html', 'checkout.html', 'privacy.html']) {
     const html = fs.readFileSync(path.join(WEB_ROOT, file), 'utf8');
     assert.match(html, /辅助参考，不构成法律意见/, `${file} 应保留合规文案`);

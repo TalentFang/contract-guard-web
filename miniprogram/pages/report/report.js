@@ -218,6 +218,15 @@ Page({
 
   // 展示并复制客服/收款码说明（不接入微信支付）
   showContact() {
+    if (!config.customerWechat) {
+      wx.showModal({
+        title: '获取兑换码',
+        content: config.purchaseNote,
+        showCancel: false,
+        confirmText: '知道了'
+      });
+      return;
+    }
     wx.showModal({
       title: '获取兑换码',
       content: `${config.purchaseNote}\n\n客服微信：${config.customerWechat}`,
@@ -230,6 +239,10 @@ Page({
   },
 
   copyContact() {
+    if (!config.customerWechat) {
+      wx.showToast({ title: '请联系服务提供方', icon: 'none' });
+      return;
+    }
     wx.setClipboardData({
       data: config.customerWechat,
       success: () => {

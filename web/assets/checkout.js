@@ -34,7 +34,7 @@ const storageWarning = document.getElementById('storageWarning');
 const params = new URLSearchParams(location.search);
 const jobId = params.get('job_id') || params.get('id') || '';
 
-// 收款码地址来自 config.js，加载失败时给出文字提示（保持真实收款码配置不变）。
+// 收款码地址由 config.js（部署期 PAYMENT_QR_URL 注入）提供，未配置时回退占位图；加载失败时给出文字提示。
 const qrUrl = cfg().PAYMENT_QR_URL || '/assets/payment-qr.svg';
 paymentQr.src = qrUrl;
 paymentQr.addEventListener('error', () => {

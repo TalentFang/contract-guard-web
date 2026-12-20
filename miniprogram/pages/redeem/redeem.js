@@ -34,6 +34,10 @@ Page({
 
   // 复制客服微信
   copyContact() {
+    if (!config.customerWechat) {
+      wx.showToast({ title: '请联系服务提供方', icon: 'none' });
+      return;
+    }
     wx.setClipboardData({
       data: config.customerWechat,
       success: () => {
@@ -45,6 +49,7 @@ Page({
 
   // 提交兑换：有 jobId 立即调用 redeem 接口，否则暂存兑换码引导上传
   async submit() {
+    // 配置为空时隐藏客服入口，保留纯兑换码路径
     if (this.data.submitting) return;
     const code = String(this.data.code || '').trim();
     const jobId = String(this.data.jobId || '').trim();

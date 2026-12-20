@@ -1,6 +1,6 @@
 # 合同避坑审查 — 前端仓库（extension + web）
 
-后端仓库：`/Users/fangkun/code/independent_develop/contract-guard`（FastAPI）。
+后端仓库：<https://github.com/TalentFang/contract-guard>（FastAPI）。
 本仓库只放浏览器扩展（MV3，Edge/Chrome 同包）与 Web 页（上传/报告/收银台/隐私政策）。
 
 ## API 契约 v1（默认 base `http://localhost:8000`，可用 config 覆盖）
@@ -14,7 +14,8 @@
 - `GET /api/v1/jobs/{job_id}` → `{id, status: queued|parsing|reviewing|done|failed, error?, report?}`
   - `report = {summary:{total_risks, high, medium, low}, unlocked, risks:[{id, rule_id, level: high|medium|low, title, quote, page_no, reason, fix}]}`
   - 未解锁时后端只返回 1 条高风险完整内容，其余 risk 的 quote/reason/fix 为空并标 `locked:true`（前端据此显示模糊/锁定）
-- `POST /api/v1/jobs/{job_id}/redeem` body `{code}` → `{unlocked: true}`
+- `POST /api/v1/jobs/{job_id}/redeem` body `{code}` → `{unlocked: true}`；按 IP/用户/任务限流（默认 10 次/小时，超限返回 `429`），失败统一文案（不区分不存在/已使用/已过期等细节）。
+- `POST /api/v1/events`：最小化埋点上报（需携带任务时校验任务归属，按来源限流）。
 - `DELETE /api/v1/jobs/{job_id}` → `{deleted: true}`
 - 后续可选：`GET /api/v1/jobs/{job_id}/export?format=md|docx`
 
@@ -25,5 +26,5 @@
 - 完成后本地 git commit（不 push），回报：如何加载扩展、如何起 Web、已实现/未实现项。
 
 ## 补充（小程序入口，2026-12-18）
-- `POST /api/v1/auth/wx-login` body `{code}`（小程序 `wx.login` 的 code）→ `{token, user_id}`。后端配置了 WX_APPID/WX_SECRET 就调微信 code2session；未配置时 dev 回落：任意非空 code 生成/复用测试用户并返回 token。
+- `POST /api/v1/auth/wx-login` body `{code}`（小程序 `wx.login` 的 code）→ `{token, user_id}`。后端配置了 WX_APPID/WX_SECRET 就调微信 code2session；未配置时仅当 `DEV_AUTH_ENABLED=true` 才回落到 dev 登录（任意非空 code 生成/复用测试用户并返回 token），否则返回 `503`。
 - 小程序上传用 `POST /api/v1/jobs` multipart `file`（PDF 或图片，可重复多个），轮询 `GET /api/v1/jobs/{id}`，兑换码/删除接口同上。

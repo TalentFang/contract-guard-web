@@ -25,8 +25,8 @@
 
   <view class="card">
     <view class="card-title">还没有兑换码？</view>
-    <view class="contact-line">客服微信：<text class="contact-wechat">{{customerWechat}}</text></view>
-    <button class="btn-ghost" bindtap="copyContact">复制客服微信</button>
+    <view wx:if="{{customerWechat}}" class="contact-line">客服微信：<text class="contact-wechat">{{customerWechat}}</text></view>
+    <button wx:if="{{customerWechat}}" class="btn-ghost" bindtap="copyContact">复制客服微信</button>
     <view class="muted contact-note">{{purchaseNote}}</view>
   </view>
 </view>

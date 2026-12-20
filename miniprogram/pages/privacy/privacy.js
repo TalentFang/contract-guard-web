@@ -15,6 +15,10 @@ Page({
   },
 
   copyContact() {
+    if (!config.customerWechat) {
+      wx.showToast({ title: '请联系服务提供方', icon: 'none' });
+      return;
+    }
     wx.setClipboardData({
       data: config.customerWechat,
       success: () => wx.showToast({ title: '客服微信已复制', icon: 'none' })

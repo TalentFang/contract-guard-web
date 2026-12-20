@@ -20,7 +20,7 @@ npm start
 ```
 
 - 用 `PORT=5174 npm start` 可换端口。
-- 配置在 `web/assets/config.js`：`API_BASE`（默认 `http://localhost:8000`）、`PAYMENT_QR_URL`（默认占位图 `/assets/payment-qr.svg`）、`ANALYTICS_ENDPOINT`（默认空，事件只记录控制台 + localStorage `cg_events`）。
+- 配置在 `web/assets/config.js`：`API_BASE`（默认 `http://localhost:8000`）、`PAYMENT_QR_URL`（仓库默认空，由 `server.mjs` 在运行时从环境变量 `PAYMENT_QR_URL` 注入；未配置时回退占位图 `/assets/payment-qr.svg`）、`ANALYTICS_ENDPOINT`（默认空，事件只记录控制台 + localStorage `cg_events`）。真实收款码不得提交到仓库，部署示例：`PAYMENT_QR_URL='https://cdn.example.com/pay-qr.png' npm start`。
 - 页面右上角「演示模式」可在无后端时切换本地 Mock；也可用 URL 参数 `?mock=1`。演示模式不请求后端，数据保存在浏览器 localStorage。
 - 配对码：`/upload` 页点击生成；后端返回 8 位十六进制一次性配对码（如 `3f9a2c7e`），同时返回 `token` / `user_id`，Web 保存到 localStorage，后续上传 / 报告 / 解锁 / 删除请求自动携带 `Authorization: Bearer <token>`。Mock 模式同样生成 8 位十六进制配对码。
 - Mock 兑换码：`CG-MOCK`（兑换码统一以 `CG-` 开头，仅用于收银台 / 侧边栏解锁；不要与配对码混用）。
@@ -73,19 +73,19 @@ node tests/real-backend.mjs  # 可选：对真实后端 http://127.0.0.1:8000 �
 ## 本地自测
 
 已用本地 Mock 走通并自动化验证：
-- Web：上传 → 报告（未解锁 1 条完整 + 4 条锁定）→ 打印 → 收银台（二维码占位图加载 / 无效兑换码报错 / 有效兑换码 `CG-MOCK` 解锁）→ 完整报告；8 位十六进制配对码生成并保存 token/user_id、隐私页、埋点事件均通过（28/28 检查）。
+- Web：上传 → 报告（未解锁 1 条完整 + 4 条锁定）→ 打印 → 收银台（二维码占位图加载 / 无效兑换码报错 / 有效兑换码 `CG-MOCK` 解锁）→ 完整报告；8 位十六进制配对码生成并保存 token/user_id、隐私页、埋点事件、运行时收款码注入与回退均通过自动化测试（`npm test`，17/17 检查）。
 - 真实 fetch 鉴权（本地 stub 后端 + 非 Mock 模式）：配对码接口返回并保存 token/user_id → 后续 upload / report / redeem / delete 请求均携带 `Authorization: Bearer <token>`（6/6 检查）。
 - 扩展：配对码登录并写入 `chrome.storage.local` → 内置阅读页本地抽取中文 PDF 文本（带 `page_no`）→ 提交任务 → 侧边栏锁定态（1 条完整 + 锁定占位）→ 点击条目跳页高亮 → 内联兑换解锁（`CG-MOCK`）→ 埋点 → 一键删除；含第二个阅读页从存储恢复文本（20/20 检查）。
 - 真实 FastAPI 后端未在本次自测中启动；功能流程通过内置 Mock 验证，Bearer 头传递另用本地 stub 后端验证，Mock 字段与 API.md v1 保持一致。
 
 ## 未实现 / 需要后端或运营配合
 
-- **真实收款码**：`web/assets/payment-qr.svg` 仅为占位图，不可扫码支付。上线前需替换为真实收款码（配置 `PAYMENT_QR_URL` 或替换文件）；当前未接入支付下单 / 回调 / 订单查询接口，解锁仅依赖兑换码校验。
+- **真实收款码**：`web/assets/payment-qr.svg` 仅为占位图，不可扫码支付；仓库不保存真实收款码。部署时通过环境变量 `PAYMENT_QR_URL` 注入（`server.mjs` 在 `/assets/config.js` 运行时注入），也可使用后端受鉴权接口返回动态码；当前未接入支付下单 / 回调 / 订单查询接口，解锁仅依赖兑换码校验。注意：历史提交中曾包含真实收款码，需按清理方案处理 git 历史。
 - **兑换码发行与风控**：由后端或运营侧以 `CG-` 前缀生成并下发；前端只负责提交兑换码并处理成功 / 失败。
 - **扩展 OCR**：扩展只处理可提取文本的 PDF；图片与扫描件按提示到 Web 上传，由后端 OCR / 解析。
 - **真实后端联调**：需确认后端 CORS、鉴权与字段细节（见下节）。本次未修改后端仓库。
 - **可选导出**：`GET /api/v1/jobs/{id}/export?format=md|docx` 为 API.md 后续可选，未实现。
-- **小程序 / `wx-login`**：不在本 worker 范围内，前端未实现小程序；Web 页不使用 `wx-login`。
+- **小程序 / `wx-login`**：`miniprogram/` 已包含完整小程序入口；默认配置不含真实客服微信与生产域名，部署时使用 `miniprogram/config.override.js`（不入库，参考 `config.override.example.js`）覆盖 `customerWechat`、`apiBase` 等字段，并在微信公众平台配置 HTTPS 合法域名、生产关闭 `allowDevLoginFallback`。
 
 ## 与 API.md 的对应关系 / 后端配合事项
 

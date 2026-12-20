@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderConfigScript } from './config-inject.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 5173);
@@ -76,6 +77,24 @@ const server = http.createServer((req, res) => {
   const template = routeTemplate(pathname);
   if (template) {
     sendFile(res, path.join(ROOT, template));
+    return;
+  }
+
+  // 1.5) 运行时配置：/assets/config.js 注入部署环境变量 PAYMENT_QR_URL（仓库不保存真实收款码）
+  if (pathname === '/assets/config.js') {
+    fs.readFile(path.join(ROOT, 'assets/config.js'), 'utf8', (err, source) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': MIME['.js'],
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(req.method === 'HEAD' ? undefined : renderConfigScript(source, process.env));
+    });
     return;
   }
 

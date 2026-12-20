@@ -25,9 +25,10 @@ module.exports = {
   maxFiles: 9,
   maxFileMb: 20,
 
-  // 引导信息：客服微信号与收款码说明（不接入微信支付）
-  customerWechat: 'contract_guard_kf',
-  purchaseNote: '添加客服微信，说明「合同审查」并获取兑换码；支付方式由客服发送收款码，本小程序不直接收款、不保存支付信息。',
+  // 引导信息：客服微信号与购买说明（不接入微信支付）。
+  // 默认留空，不在仓库硬编码真实客服微信；部署时在 miniprogram/config.override.js（不入库，参考 config.override.example.js）中填写。
+  customerWechat: '',
+  purchaseNote: '如需获取兑换码或帮助，请联系服务提供方。',
 
   // 可选：事件埋点上报地址（POST JSON）。留空则只打印到 console
   trackUrl: '',
@@ -38,3 +39,13 @@ module.exports = {
   // 开发兜底：wx.login 失败时（如游客 appid）用本地生成的 code 调后端 dev 登录
   allowDevLoginFallback: true
 };
+
+// 部署期覆盖配置（不入库）：miniprogram/config.override.js 可覆盖任意字段，例如 customerWechat / apiBase。
+let overrides = {};
+try {
+  overrides = require('./config.override.js') || {};
+} catch (err) {
+  overrides = {};
+}
+
+module.exports = Object.assign({}, module.exports, overrides);
