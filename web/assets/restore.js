@@ -1,7 +1,7 @@
 // 任务状态恢复/同步：后端校验 + 本地历史/快照降级，供报告页、上传页历史、收银台复用。
 import { getJob as apiGetJob, deleteJob as apiDeleteJob } from './api.js';
 import * as store from './store.js';
-import { getUserId } from './session.js';
+import { getUserId, clearJobToken } from './session.js';
 
 export const JOB_MESSAGES = {
   invalid: '缺少任务编号，请先上传合同。',
@@ -95,6 +95,7 @@ export async function deleteJobAndLocal(jobId, { deleteJobFn = apiDeleteJob, loc
   if (!jobId) return { ok: false, kind: 'invalid', message: JOB_MESSAGES.invalid };
   if (localOnly) {
     store.removeJobLocal(jobId);
+    clearJobToken(jobId);
     return { ok: true, alreadyGone: false, localOnly: true };
   }
   try {
@@ -105,6 +106,7 @@ export async function deleteJobAndLocal(jobId, { deleteJobFn = apiDeleteJob, loc
     const kind = errorKind(err);
     if (kind === 'not_found') {
       store.removeJobLocal(jobId);
+      clearJobToken(jobId);
       return { ok: true, alreadyGone: true };
     }
     return {

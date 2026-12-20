@@ -2,7 +2,7 @@
 // 侧边栏：配对登录、轮询任务、展示风险清单（免费 1 条 + 其余锁定）、跳页高亮、一键删除。
 import {
   getSettings, saveSettings, getAuth, setAuth, clearAuth,
-  getCurrentJobId, setCurrentJobId, getCurrentDoc,
+  getCurrentJobId, setCurrentJobId, getCurrentDoc, getJobToken,
 } from './lib/config.js';
 import {
   pair, createJobFromText, getJob, redeemJob, deleteJob,
@@ -527,6 +527,14 @@ async function openCheckout() {
   if (!state.jobId) return;
   const url = new URL(buildWebUrl('/checkout'));
   url.searchParams.set('job_id', state.jobId);
+  // 匿名任务令牌只放在 fragment，避免进入服务端日志；Web 端接收后用于 X-Job-Token
+  const jobToken = await getJobToken(state.jobId);
+  if (jobToken) {
+    const params = new URLSearchParams(url.hash.replace(/^#/, ''));
+    params.set('job_id', state.jobId);
+    params.set('job_token', jobToken);
+    url.hash = params.toString();
+  }
   await chrome.tabs.create({ url: url.toString() });
 }
 

@@ -60,9 +60,17 @@ function fail(status, message) {
   throw err;
 }
 
-// 生成 8 位十六进制配对码，与后端契约格式保持一致。
-function randomHex8() {
-  const bytes = new Uint8Array(4);
+// 生成 128bit 配对码（token_urlsafe(16) 形态，22 字符 base64url），与后端契约保持一致。
+function randomPairingCode() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function randomAccessToken() {
+  const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -145,7 +153,7 @@ export async function mockHandle(path, options = {}) {
   if (path === '/api/v1/health') return { ok: true };
 
   if (path === '/api/v1/auth/pair-code' && method === 'POST') {
-    const code = randomHex8();
+    const code = randomPairingCode();
     const token = `mock-token-${Math.random().toString(36).slice(2, 12)}`;
     const userId = 'mock-user';
     state.pairCodes = state.pairCodes || {};
@@ -156,8 +164,8 @@ export async function mockHandle(path, options = {}) {
 
   if (path === '/api/v1/auth/pair' && method === 'POST') {
     const body = typeof options.body === 'string' ? JSON.parse(options.body) : (options.body || {});
-    const code = String(body.code || '').trim().toLowerCase();
-    if (!/^[0-9a-f]{8}$/.test(code)) fail(400, '配对码格式不正确（应为 8 位十六进制）');
+    const code = String(body.code || '').trim();
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) fail(400, '配对码格式不正确');
     const entry = state.pairCodes && state.pairCodes[code];
     const expiresAt = entry && typeof entry === 'object' ? entry.expiresAt : entry;
     if (!entry || !expiresAt || expiresAt < now) fail(400, '配对码无效或已过期');
@@ -187,6 +195,7 @@ export async function mockHandle(path, options = {}) {
     }
     state.seq += 1;
     const id = `mock_${now.toString(36)}_${state.seq}`;
+    const accessToken = randomAccessToken();
     state.jobs[id] = {
       id,
       filename,
@@ -195,9 +204,10 @@ export async function mockHandle(path, options = {}) {
       unlocked: false,
       risks: buildRiskList(blocks),
       fileSize: uploadedFile && uploadedFile.size ? uploadedFile.size : 0,
+      accessToken,
     };
     saveState(state);
-    return { job_id: id, status: 'queued' };
+    return { job_id: id, status: 'queued', access_token: accessToken };
   }
 
   const jobMatch = path.match(/^\/api\/v1\/jobs\/([^/]+)$/);

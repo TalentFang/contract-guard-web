@@ -1,8 +1,30 @@
-// 小程序全局配置（只改这里即可切换环境）
+// 小程序全局配置（只改这里即可切换环境；生产环境请通过 config.override.js 或构建环境注入真实 API 地址）
+function detectEnvVersion() {
+  try {
+    if (typeof wx !== 'undefined' && typeof wx.getAccountInfoSync === 'function') {
+      const info = wx.getAccountInfoSync();
+      const version = info && info.miniProgram && info.miniProgram.envVersion;
+      if (version) return version;
+    }
+  } catch (err) {
+    // 忽略：非微信环境（如本地单测）回退 develop
+  }
+  if (typeof process !== 'undefined' && process.env && process.env.NODE_ENV === 'production') {
+    return 'release';
+  }
+  return 'develop';
+}
+
+const ENV_VERSION = detectEnvVersion();
+const IS_PRODUCTION = ENV_VERSION === 'release' || ENV_VERSION === 'trial';
+
 module.exports = {
-  // 后端 API 地址：本地开发默认 http://localhost:8000
-  // 真机/正式版必须是微信后台配置过的 HTTPS 合法域名
-  apiBase: 'http://localhost:8000',
+  // 当前运行环境版本：develop / trial / release
+  envVersion: ENV_VERSION,
+
+  // 后端 API 地址：开发/体验版默认本地地址，生产（release/trial）默认非 localhost 的 HTTPS 占位地址；
+  // 真机/正式版必须通过 config.override.js 或构建注入配置为微信后台配置过的 HTTPS 合法域名。
+  apiBase: IS_PRODUCTION ? 'https://api.example.com' : 'http://localhost:8000',
 
   // 无后端演示开关：true 时使用本地 Mock 数据（登录/上传/轮询/报告/解锁/删除全部离线可用）
   // 首页底部也提供临时切换按钮，无需改代码
@@ -36,8 +58,9 @@ module.exports = {
   // 可选：隐私政策外链；留空则跳转小程序内 pages/privacy/privacy
   privacyUrl: '',
 
-  // 开发兜底：wx.login 失败时（如游客 appid）用本地生成的 code 调后端 dev 登录
-  allowDevLoginFallback: true
+  // 开发兜底：wx.login 失败时（如游客 appid）用本地生成的 code 调后端 dev 登录；
+  // 生产环境（release/trial）默认关闭，避免生产回退到 dev 登录
+  allowDevLoginFallback: !IS_PRODUCTION
 };
 
 // 部署期覆盖配置（不入库）：miniprogram/config.override.js 可覆盖任意字段，例如 customerWechat / apiBase。

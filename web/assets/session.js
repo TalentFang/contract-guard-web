@@ -12,6 +12,8 @@ const LS = {
   currentJob: 'cg_current_job',
   history: 'cg_history',
   jobCache: 'cg_job_cache',
+  // 匿名任务只读访问令牌：jobId -> access_token（仅保存在本地，用于 X-Job-Token 请求头）
+  jobTokens: 'cg_job_tokens',
 };
 
 // 本地存储可用性标记：任何写入失败（隐私模式/配额已满）都置为不可用，供页面提示用户。
@@ -89,6 +91,43 @@ export function getToken() {
   return safeGet(LS.token);
 }
 
+function readJobTokens() {
+  try {
+    const raw = localStorage.getItem(LS.jobTokens);
+    const obj = raw ? JSON.parse(raw) : {};
+    return obj && typeof obj === 'object' ? obj : {};
+  } catch { return {}; }
+}
+
+function writeJobTokens(map) {
+  try {
+    localStorage.setItem(LS.jobTokens, JSON.stringify(map || {}));
+    reportStorageWrite(true);
+  } catch { reportStorageWrite(false); }
+}
+
+export function setJobToken(jobId, token) {
+  if (!jobId || !token) return;
+  const map = readJobTokens();
+  map[String(jobId)] = String(token);
+  writeJobTokens(map);
+}
+
+export function getJobToken(jobId) {
+  if (!jobId) return '';
+  const token = readJobTokens()[String(jobId)];
+  return token ? String(token) : '';
+}
+
+export function clearJobToken(jobId) {
+  if (!jobId) return;
+  const map = readJobTokens();
+  if (Object.prototype.hasOwnProperty.call(map, String(jobId))) {
+    delete map[String(jobId)];
+    writeJobTokens(map);
+  }
+}
+
 export function getUserId() {
   return safeGet(LS.userId);
 }
@@ -98,6 +137,7 @@ function clearIdentityScopedCache() {
   try {
     localStorage.removeItem(LS.jobCache);
     localStorage.removeItem(LS.currentJob);
+    localStorage.removeItem(LS.jobTokens);
   } catch {
     reportStorageWrite(false);
   }
@@ -165,10 +205,16 @@ export function initSession() {
   }
   const incomingApi = hash.get('api');
   if (incomingApi) setApiBase(incomingApi);
+  // 扩展跳转到 Web 时携带当前匿名任务令牌，保证在 Web 端可继续查看/解锁/删除同一任务
+  const incomingJobId = hash.get('job_id');
+  const incomingJobToken = hash.get('job_token');
+  if (incomingJobId && incomingJobToken) {
+    setJobToken(incomingJobId, incomingJobToken);
+  }
   if (hash.get('mock') === '1' || search.get('mock') === '1') safeSet(LS.mock, '1');
 
   // 清理地址栏中的敏感 token 与临时开关，保留业务 query（如 checkout 的 job_id）
-  if (incomingToken || incomingApi || hash.has('mock')) {
+  if (incomingToken || incomingApi || incomingJobToken || hash.has('mock')) {
     try {
       history.replaceState(null, '', location.pathname + location.search);
     } catch { /* ignore */ }

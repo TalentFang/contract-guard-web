@@ -1,5 +1,5 @@
 // 扩展 API 客户端：统一封装真实 FastAPI 调用与本地 Mock 开关。
-import { getSettings, getAuth } from './config.js';
+import { getSettings, getAuth, getJobToken, setJobToken, clearJobToken } from './config.js';
 import { mockHandle } from './mock.js';
 
 export class ApiError extends Error {
@@ -24,6 +24,10 @@ async function request(path, options = {}) {
   const { token } = await getAuth();
   const headers = { ...(options.headers || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (options.jobId) {
+    const jobToken = await getJobToken(options.jobId);
+    if (jobToken) headers['X-Job-Token'] = jobToken;
+  }
   if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
@@ -67,22 +71,28 @@ export async function pair(code) {
 export async function createJobFromText(payload) {
   const form = new FormData();
   form.append('text_payload', JSON.stringify(payload));
-  return request('/api/v1/jobs', { method: 'POST', body: form, timeoutMs: 90000 });
+  const res = await request('/api/v1/jobs', { method: 'POST', body: form, timeoutMs: 90000 });
+  const jobId = res && (res.job_id || res.id);
+  if (jobId && res.access_token) await setJobToken(jobId, res.access_token);
+  return res;
 }
 
 export async function getJob(jobId) {
-  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`);
+  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { jobId });
 }
 
 export async function redeemJob(jobId, code) {
   return request(`/api/v1/jobs/${encodeURIComponent(jobId)}/redeem`, {
     method: 'POST',
+    jobId,
     body: JSON.stringify({ code }),
   });
 }
 
 export async function deleteJob(jobId) {
-  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+  const res = await request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE', jobId });
+  await clearJobToken(jobId);
+  return res;
 }
 
 export async function health() {

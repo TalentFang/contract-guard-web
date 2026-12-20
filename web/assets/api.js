@@ -1,5 +1,5 @@
 // Web API 客户端：封装 FastAPI 契约 v1 调用与内置 Mock 开关。
-import { getApiBase, getToken, isMock } from './session.js';
+import { getApiBase, getToken, getJobToken, setJobToken, clearJobToken, isMock } from './session.js';
 import { mockHandle } from './mock.js';
 
 export class ApiError extends Error {
@@ -8,6 +8,11 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
   }
+}
+
+function jobHeaders(jobId) {
+  const jobToken = getJobToken(jobId);
+  return jobToken ? { 'X-Job-Token': jobToken } : {};
 }
 
 async function request(path, options = {}) {
@@ -67,23 +72,36 @@ export async function createPairCode() {
 export async function createJobFromFile(file) {
   const form = new FormData();
   form.append('file', file, file.name || 'contract');
-  return request('/api/v1/jobs', { method: 'POST', body: form, timeoutMs: 120000 });
+  const res = await request('/api/v1/jobs', { method: 'POST', body: form, timeoutMs: 120000 });
+  const jobId = res && (res.job_id || res.id);
+  if (jobId && res.access_token) setJobToken(jobId, res.access_token);
+  return res;
 }
 
 export async function getJob(jobId, options = {}) {
-  // 允许调用方传入更短的超时（如历史列表后台校验）
-  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { timeoutMs: options.timeoutMs });
+  // 允许调用方传入更短的超时（如历史列表后台校验）；匿名任务通过 X-Job-Token 鉴权
+  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, {
+    headers: jobHeaders(jobId),
+    timeoutMs: options.timeoutMs,
+  });
 }
 
 export async function redeemJob(jobId, code) {
   return request(`/api/v1/jobs/${encodeURIComponent(jobId)}/redeem`, {
     method: 'POST',
+    headers: jobHeaders(jobId),
     body: JSON.stringify({ code }),
   });
 }
 
 export async function deleteJob(jobId, options = {}) {
-  return request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE', timeoutMs: options.timeoutMs });
+  const res = await request(`/api/v1/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'DELETE',
+    headers: jobHeaders(jobId),
+    timeoutMs: options.timeoutMs,
+  });
+  clearJobToken(jobId);
+  return res;
 }
 
 export async function health() {

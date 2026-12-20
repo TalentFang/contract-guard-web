@@ -239,7 +239,7 @@ await test('Mock 模式端到端：配对码保存 token → 上传持久化 →
   resetEnv();
   session.setMockMode(true);
   const pair = await api.createPairCode();
-  assert.match(pair.code, /^[0-9a-f]{8}$/);
+  assert.match(pair.code, /^[A-Za-z0-9_-]{22}$/);
   session.setToken(pair.token, pair.user_id);
   assert.equal(session.getToken(), pair.token);
 
