@@ -110,6 +110,23 @@ function parseConfigScript(text) {
   return JSON.parse(jsonText);
 }
 
+function assertSecurityHeaders(headers, label = '') {
+  const expected = {
+    'referrer-policy': 'no-referrer',
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  };
+  for (const [name, value] of Object.entries(expected)) {
+    assert.equal(headers[name], value, `${label} 响应头 ${name} 应为 ${value}`);
+  }
+  assert.equal(
+    headers['strict-transport-security'],
+    undefined,
+    `${label} 独立 HTTP 运行时不应自行下发 HSTS（由 HTTPS 层 Caddy 下发）`,
+  );
+}
+
 async function test(name, fn) {
   try {
     await fn();
@@ -147,6 +164,7 @@ await test('配置了私有收款码：config.js 字段正确、no-store、私�
     assert.equal(cfgRes.status, 200);
     assert.match(cfgRes.headers['content-type'], /javascript/);
     assert.equal(cfgRes.headers['cache-control'], 'no-store');
+    assertSecurityHeaders(cfgRes.headers, 'config.js');
     const cfg = parseConfigScript(cfgRes.text);
     assert.deepEqual(cfg, {
       API_BASE: 'https://example.test',
@@ -161,15 +179,18 @@ await test('配置了私有收款码：config.js 字段正确、no-store、私�
     assert.equal(qrRes.headers['cache-control'], 'no-store');
     assert.deepEqual(qrRes.buf, privateQrBytes);
     assert.notDeepEqual(qrRes.buf, realRepoQrBytes);
+    assertSecurityHeaders(qrRes.headers, '私有收款码');
 
     const svgRes = await request(srv.port, '/assets/payment-qr.svg');
     assert.equal(svgRes.status, 200);
     assert.match(svgRes.headers['content-type'], /image\/svg\+xml/);
     assert.match(svgRes.text, /<svg/);
+    assertSecurityHeaders(svgRes.headers, '占位图');
 
     for (const bad of ['/assets/payment-qr.png', '/assets/other.jpg', '/private/payment-qr.jpg']) {
       const r = await request(srv.port, bad);
       assert.equal(r.status, 404, `${bad} 应 404`);
+      assertSecurityHeaders(r.headers, `${bad} 404`);
     }
   } finally {
     await srv.stop();
@@ -191,6 +212,7 @@ await test('页面深链与 healthz：/, /upload, /report/{id}, /checkout, /priv
       const res = await request(srv.port, urlPath);
       assert.equal(res.status, 200, `${urlPath} 应 200`);
       assert.match(res.headers['content-type'], /text\/html/);
+      assertSecurityHeaders(res.headers, urlPath);
       assert.ok(res.text.includes(marker), `${urlPath} 应包含「${marker}」`);
     }
 
@@ -198,11 +220,13 @@ await test('页面深链与 healthz：/, /upload, /report/{id}, /checkout, /priv
     assert.equal(health.status, 200);
     assert.match(health.headers['content-type'], /application\/json/);
     assert.equal(health.headers['cache-control'], 'no-store');
+    assertSecurityHeaders(health.headers, '/healthz');
     assert.deepEqual(JSON.parse(health.text), { ok: true });
 
     const css = await request(srv.port, '/assets/styles.css');
     assert.equal(css.status, 200);
     assert.match(css.headers['content-type'], /text\/css/);
+    assertSecurityHeaders(css.headers, '/assets/styles.css');
   } finally {
     await srv.stop();
   }
@@ -310,6 +334,29 @@ await test('静态安全：server.mjs/package.json/隐藏文件/穿越/静态 co
     assert.equal(cfgRes.status, 200);
     assert.ok(cfgRes.text.includes('https://runtime-only.example'));
     assert.equal(cfgRes.text.includes('http://localhost:8000'), false);
+  } finally {
+    await srv.stop();
+  }
+});
+
+await test('基础安全头覆盖 200/400/404/405/HEAD 等所有响应，且不下发 HSTS', async () => {
+  const srv = await startServer({ API_BASE: 'https://runtime-only.example' });
+  try {
+    const cases = [
+      ['GET', '/', 200],
+      ['GET', '/healthz', 200],
+      ['GET', '/assets/config.js', 200],
+      ['GET', '/assets/styles.css', 200],
+      ['GET', '/server.mjs', 404],
+      ['GET', '/%ZZ', 400],
+      ['POST', '/healthz', 405],
+      ['HEAD', '/healthz', 200],
+    ];
+    for (const [method, urlPath, expectedStatus] of cases) {
+      const res = await request(srv.port, urlPath, method);
+      assert.equal(res.status, expectedStatus, `${method} ${urlPath} 应 ${expectedStatus}`);
+      assertSecurityHeaders(res.headers, `${method} ${urlPath}`);
+    }
   } finally {
     await srv.stop();
   }

@@ -10,6 +10,20 @@ const HOST = process.env.HOST || '127.0.0.1';
 const DEFAULT_API_BASE = ''; // 空串表示同源（前端 session.js 会回退到当前页面 origin）
 const PLACEHOLDER_QR_URL = '/assets/payment-qr.svg';
 
+// 基础安全响应头（独立运行时也生效；HSTS 只在 HTTPS 由 Caddy 下发）
+const SECURITY_HEADERS = {
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+
+function applySecurityHeaders(res) {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    res.setHeader(name, value);
+  }
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -124,6 +138,7 @@ function sendText(res, status, text, contentType = 'text/plain; charset=utf-8', 
 }
 
 const server = http.createServer((req, res) => {
+  applySecurityHeaders(res);
   if (!req.url) {
     res.writeHead(400);
     res.end('Bad Request');
