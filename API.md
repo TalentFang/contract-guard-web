@@ -5,18 +5,18 @@
 
 ## API 契约 v1（默认 base `http://localhost:8000`，可用 config 覆盖）
 - `GET /api/v1/health` → `{ok: true}`
-- `POST /api/v1/auth/pair-code` → `{code, expires_at, token, user_id}`（Web 端生成一次性配对码，配对码为 8 位十六进制；同时返回 token/user_id，Web 保存后用于后续请求的 `Authorization: Bearer <token>`）
+- `POST /api/v1/auth/pair-code` → `{code, expires_at, token, user_id}`（Web 端生成一次性配对码，128bit / 22 字符 base64url（`secrets.token_urlsafe(16)`）；同时返回 token/user_id，Web 保存后用于后续请求的 `Authorization: Bearer <token>`）
 - `POST /api/v1/auth/pair` body `{code}` → `{token, user_id}`（扩展内粘贴配对码换 token）
 - `POST /api/v1/jobs`（multipart/form-data）：
   - `text_payload`：扩展 pdf.js 本地抽取的 JSON 字符串 `{blocks:[{page_no, text}], filename}`（扩展主路径）
   - 或 `file`：PDF/图片二进制（Web 上传/扫描件路径）
-  → 202 `{job_id, status:"queued"}`
+  → 202 `{job_id, status:"queued", access_token?}`（匿名创建返回 `access_token`，后续该任务查询/报告/导出/兑换/删除须带 `X-Job-Token` 请求头，缺失或错误 403；登录用户 Bearer token 也可访问）
 - `GET /api/v1/jobs/{job_id}` → `{id, status: queued|parsing|reviewing|done|failed, error?, report?}`
   - `report = {summary:{total_risks, high, medium, low}, unlocked, risks:[{id, rule_id, level: high|medium|low, title, quote, page_no, reason, fix}]}`
   - 未解锁时后端只返回 1 条高风险完整内容，其余 risk 的 quote/reason/fix 为空并标 `locked:true`（前端据此显示模糊/锁定）
-- `POST /api/v1/jobs/{job_id}/redeem` body `{code}` → `{unlocked: true}`；按 IP/用户/任务限流（默认 10 次/小时，超限返回 `429`），失败统一文案（不区分不存在/已使用/已过期等细节）。
-- `POST /api/v1/events`：最小化埋点上报（需携带任务时校验任务归属，按来源限流）。
-- `DELETE /api/v1/jobs/{job_id}` → `{deleted: true}`
+- `POST /api/v1/jobs/{job_id}/redeem` body `{code}` → `{unlocked: true}`；按 IP 每小时 10 次尝试并额外按任务维度限流，超限返回 `429`，失败统一文案（不区分不存在/已使用/已过期等细节）。
+- `POST /api/v1/events`：最小化埋点上报（限流每 IP 每分钟 60 次，超限 429；需携带任务时校验任务归属）。
+- `DELETE /api/v1/jobs/{job_id}` → `{deleted: true}`（匿名任务需带 `X-Job-Token`）
 - 后续可选：`GET /api/v1/jobs/{job_id}/export?format=md|docx`
 
 ## 前端要求（MVP）
