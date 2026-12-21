@@ -64,13 +64,18 @@ function isSafeRelativeUrl(value) {
   return true;
 }
 
+const RESERVED_PRIVATE_QR_URLS = new Set(['/assets/config.js', '/assets/payment-qr.svg', '/healthz']);
+
 function privateQrFile() {
   const file = (process.env.PAYMENT_QR_FILE || '').trim();
   const url = (process.env.PAYMENT_QR_URL || '').trim();
   if (!file || !isSafeRelativeUrl(url)) return null;
+  if (RESERVED_PRIVATE_QR_URLS.has(url) || routeTemplate(url)) return null;
   try {
     const stat = fs.statSync(file);
     if (!stat.isFile() || stat.size <= 0) return null;
+    // 容器内以非 root 运行：不可读时回退占位图，避免下发死链
+    fs.accessSync(file, fs.constants.R_OK);
     return { file, url };
   } catch {
     return null;
@@ -209,9 +214,11 @@ const server = http.createServer((req, res) => {
     res.end('Forbidden');
     return;
   }
+  const relPath = path.relative(ROOT, filePath).split(path.sep).join('/');
   if (
-    /[\\/](server\.mjs|package\.json|config\.js|payment-qr\.jpg)$/i.test(filePath) ||
-    /[\\/]\./.test(filePath.slice(ROOT.length))
+    /^(tests|\.git)(\/|$)/.test(relPath) ||
+    /(^|\/)(server\.mjs|package\.json|config\.js|payment-qr\.jpg|Dockerfile|\.dockerignore)$/i.test(relPath) ||
+    /(^|\/)\./.test(relPath)
   ) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not Found');

@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
 const SERVER = path.join(WEB_ROOT, 'server.mjs');
-const REPO_QR_JPG = path.join(WEB_ROOT, 'assets', 'payment-qr.jpg');
 const CLEAR_ENV_KEYS = [
   'API_BASE',
   'PAYMENT_QR_URL',
@@ -147,7 +146,6 @@ const privateQrBytes = Buffer.concat([
   Buffer.from([0xff, 0xd9]),
 ]);
 fs.writeFileSync(privateQrFile, privateQrBytes);
-const realRepoQrBytes = fs.readFileSync(REPO_QR_JPG);
 
 console.log('Web 部署层运行时测试开始');
 
@@ -178,7 +176,6 @@ await test('配置了私有收款码：config.js 字段正确、no-store、私�
     assert.equal(qrRes.headers['content-type'], 'image/jpeg');
     assert.equal(qrRes.headers['cache-control'], 'no-store');
     assert.deepEqual(qrRes.buf, privateQrBytes);
-    assert.notDeepEqual(qrRes.buf, realRepoQrBytes);
     assertSecurityHeaders(qrRes.headers, '私有收款码');
 
     const svgRes = await request(srv.port, '/assets/payment-qr.svg');
@@ -245,7 +242,6 @@ await test('默认环境：config.js 回退占位图，仓库 payment-qr.jpg 不
 
     const repoQr = await request(srv.port, '/assets/payment-qr.jpg');
     assert.equal(repoQr.status, 404, '未配置私有文件时仓库 payment-qr.jpg 必须 404');
-    assert.notDeepEqual(repoQr.buf, realRepoQrBytes);
 
     const svgRes = await request(srv.port, '/assets/payment-qr.svg');
     assert.equal(svgRes.status, 200);
@@ -268,6 +264,44 @@ await test('私有文件不存在或为空：config.js 回退占位 URL，私有
       assert.equal(cfg.PAYMENT_QR_URL, '/assets/payment-qr.svg');
       const qrRes = await request(srv.port, '/assets/payment-qr.jpg');
       assert.equal(qrRes.status, 404);
+    } finally {
+      await srv.stop();
+    }
+  }
+});
+
+await test('私有文件不可读（chmod 000）：config.js 回退占位图，私有路径 404', async () => {
+  if (typeof process.getuid === 'function' && process.getuid() === 0) {
+    console.log('  - 跳过：root 运行无法验证不可读回退');
+    return;
+  }
+  const unreadable = path.join(tmpDir, 'unreadable.jpg');
+  fs.writeFileSync(unreadable, privateQrBytes);
+  fs.chmodSync(unreadable, 0o000);
+  const srv = await startServer({
+    PAYMENT_QR_URL: '/assets/payment-qr.jpg',
+    PAYMENT_QR_FILE: unreadable,
+  });
+  try {
+    const cfg = parseConfigScript((await request(srv.port, '/assets/config.js')).text);
+    assert.equal(cfg.PAYMENT_QR_URL, '/assets/payment-qr.svg');
+    const qrRes = await request(srv.port, '/assets/payment-qr.jpg');
+    assert.equal(qrRes.status, 404);
+  } finally {
+    await srv.stop();
+    fs.chmodSync(unreadable, 0o600);
+  }
+});
+
+await test('PAYMENT_QR_URL 指向保留路径（config.js/healthz/占位图/页面路由）：回退占位图', async () => {
+  for (const reserved of ['/assets/config.js', '/healthz', '/assets/payment-qr.svg', '/', '/upload']) {
+    const srv = await startServer({
+      PAYMENT_QR_URL: reserved,
+      PAYMENT_QR_FILE: privateQrFile,
+    });
+    try {
+      const cfg = parseConfigScript((await request(srv.port, '/assets/config.js')).text);
+      assert.equal(cfg.PAYMENT_QR_URL, '/assets/payment-qr.svg', `${reserved} 不应被映射为私有码`);
     } finally {
       await srv.stop();
     }
@@ -313,6 +347,10 @@ await test('静态安全：server.mjs/package.json/隐藏文件/穿越/静态 co
     const blocked = [
       '/server.mjs',
       '/package.json',
+      '/Dockerfile',
+      '/.dockerignore',
+      '/tests/server-runtime.test.mjs',
+      '/assets/payment-qr.jpg',
       '/.env',
       '/.git/config',
       '/assets/../server.mjs',

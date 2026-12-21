@@ -1,0 +1,11 @@
+# 构建上下文为仓库根（compose: build.context: ../contract-guard-web）
+.git
+.gitignore
+README.md
+API.md
+extension
+miniprogram
+web/Dockerfile
+web/tests
+web/assets/payment-qr.jpg
+**/*.test.mjs
