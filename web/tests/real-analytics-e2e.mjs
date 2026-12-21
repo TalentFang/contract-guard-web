@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(WEB_ROOT, '..');
-const BACKEND = process.env.CG_BACKEND_DIR || '/home/fangkun/work-m1/contract-guard-analytics';
+const BACKEND = process.env.CG_BACKEND_DIR || '/home/fangkun/work-m1/contract-guard-integration';
+const E2E_DATABASE_URL = process.env.CG_E2E_DATABASE_URL || '';
 const PY = process.env.CG_PYTHON || '/home/fangkun/work-m1/venv/bin/python';
 const API_PORT = 18080;
 const WEB_PORT = 15173;
@@ -101,12 +102,13 @@ async function cdp(wsUrl) {
 
 try {
   buildPdf(pdfPath);
-  console.log('启动后端 / Web / headless Chrome…');
+  console.log('启动后端 / Web / headless Chrome…', E2E_DATABASE_URL ? '(PostgreSQL)' : '(SQLite)');
   spawnProc(PY, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(API_PORT)], {
     cwd: BACKEND,
     env: {
       ...process.env,
-      DATABASE_URL: `sqlite+pysqlite:///${dbFile}`,
+      DATABASE_URL: E2E_DATABASE_URL || `sqlite+pysqlite:///${dbFile}`,
+      ...(E2E_DATABASE_URL ? { CG_TEST_PG_ADMIN_DSN: E2E_DATABASE_URL } : {}),
       ADMIN_TOKEN,
       ALLOW_MOCK_PAYMENT: 'true',
       ANALYTICS_MIN_COHORT_SIZE: '0',
