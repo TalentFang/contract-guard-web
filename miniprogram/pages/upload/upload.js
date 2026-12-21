@@ -209,7 +209,8 @@ Page({
     const ok = await this.confirmPrivacy();
     if (!ok) return;
 
-    tracker.track('upload_start', { channel: 'miniprogram', file_type: 'pdf', mock: api.isMock() });
+    // 先等待 upload_start 上报完成（或短超时），保证服务端 created_at 早于 upload_success
+    await tracker.trackAsync('upload_start', { channel: 'miniprogram', file_type: 'pdf', mock: api.isMock() });
     this.setData({
       submitting: true,
       uploading: true,

@@ -91,7 +91,7 @@ export function sanitizeProps(props = {}) {
   return out;
 }
 
-export function track(event, props = {}) {
+function buildPayload(event, props = {}) {
   const name = EVENT_MAP[event] || event;
   if (!ALLOWED_EVENTS.has(name)) return null;
   const cleanProps = sanitizeProps(props);
@@ -126,8 +126,17 @@ export function track(event, props = {}) {
       localStorage.setItem(LS.events, JSON.stringify(list.slice(-50)));
     }
   } catch { /* 忽略本地存储失败 */ }
+  return payload;
+}
 
-  const endpoint = cfg().ANALYTICS_ENDPOINT || `${getApiBase()}/api/v1/events`;
+function eventsEndpoint() {
+  return cfg().ANALYTICS_ENDPOINT || `${getApiBase()}/api/v1/events`;
+}
+
+export function track(event, props = {}) {
+  const payload = buildPayload(event, props);
+  if (!payload) return null;
+  const endpoint = eventsEndpoint();
   if (endpoint) {
     // 匿名上报：不带 Authorization，带 track_id 的任务归属由服务端通过关联字段校验
     try {
@@ -138,6 +147,29 @@ export function track(event, props = {}) {
         keepalive: true,
       }).catch(() => {});
     } catch { /* ignore */ }
+  }
+  return payload;
+}
+
+// 需要保证服务端 created_at 顺序（如 upload_start 必须先于建任务产生的 upload_success）时使用：
+// 等待上报完成（带短超时），失败静默不影响主流程。
+export async function trackAsync(event, props = {}, { timeoutMs = 1500 } = {}) {
+  const payload = buildPayload(event, props);
+  if (!payload) return null;
+  const endpoint = eventsEndpoint();
+  if (!endpoint) return payload;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller ? controller.signal : undefined,
+    });
+  } catch { /* 埋点失败不影响主流程 */ }
+  finally {
+    if (timer) clearTimeout(timer);
   }
   return payload;
 }

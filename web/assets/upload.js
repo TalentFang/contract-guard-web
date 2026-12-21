@@ -111,9 +111,10 @@ submitBtn.addEventListener('click', async () => {
   uploadStatus.textContent = '正在上传并提交审查…';
   try {
     const file = selectedFile;
-    // 先上报 upload_start（occurred_at 早于服务端 upload_success），再发起创建任务请求，
-    // 保证真实浏览器路径下漏斗单调有序；不等待上报完成，失败不影响上传。
-    track('upload_start', {
+    // 先上报并等待 upload_start 完成，再发起创建任务请求：
+    // 服务端以 created_at 作为漏斗权威时间，保证 upload_start 先于 upload_success；
+    // 上报失败/超时静默不阻塞上传。
+    await trackAsync('upload_start', {
       file_type: file.type || 'unknown',
       size_kb: Math.round(file.size / 1024),
     });

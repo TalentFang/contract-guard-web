@@ -112,10 +112,38 @@ function capturePage(options) {
   return capture(options || {});
 }
 
+function bytesToHex(bytes) {
+  return Array.from(bytes, function (b) { return (b & 255).toString(16).padStart(2, '0'); }).join('');
+}
+
 function randomHex(byteLen) {
+  const need = byteLen * 2;
+  // 优先使用密码学安全随机源（支持的环境）；不可用时退化为多熵源混合，避免单一 Math.random。
+  try {
+    const c = (typeof crypto !== 'undefined' && crypto && typeof crypto.getRandomValues === 'function') ? crypto
+      : (typeof wx !== 'undefined' && wx && wx.crypto && typeof wx.crypto.getRandomValues === 'function') ? wx.crypto
+        : null;
+    if (c) {
+      const bytes = new Uint8Array(byteLen);
+      c.getRandomValues(bytes);
+      return bytesToHex(bytes);
+    }
+    if (typeof wx !== 'undefined' && typeof wx.getRandomValuesSync === 'function') {
+      const raw = wx.getRandomValuesSync({ length: byteLen });
+      if (raw) {
+        const arr = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+        if (arr.length >= byteLen) return bytesToHex(arr.slice(0, byteLen));
+      }
+    }
+  } catch (e) { /* fallback */ }
   let out = '';
-  while (out.length < byteLen * 2) out += Math.floor(Math.random() * 16).toString(16);
-  return out.slice(0, byteLen * 2);
+  let seed = (Date.now() ^ Math.floor((typeof performance !== 'undefined' && performance.now ? performance.now() : 0) * 1000)) >>> 0;
+  while (out.length < need) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const mixed = (Math.floor(Math.random() * 0x100000000) ^ seed) >>> 0;
+    out += mixed.toString(16).padStart(8, '0');
+  }
+  return out.slice(0, need);
 }
 
 function getAnonId(now = Date.now()) {
@@ -167,8 +195,7 @@ function collectUtm() {
   return out;
 }
 
-// 上报埋点：本地调试记录 + 统一协议 POST（trackUrl 缺省为 `${apiBase}/api/v1/events`）。
-function track(event, props) {
+function buildPayload(event, props) {
   const name = EVENT_MAP[event] || event;
   if (!ALLOWED_EVENTS.has(name)) return null;
   // visit 每会话只上报一次（App onLaunch / 首屏 page_view 去重）。
@@ -194,7 +221,6 @@ function track(event, props) {
   );
   if (trackId) payload.track_id = trackId;
 
-  console.log('[track]', name, payload);
   try {
     const list = storage.get(EVENTS_KEY, []);
     if (Array.isArray(list)) {
@@ -202,8 +228,18 @@ function track(event, props) {
       storage.set(EVENTS_KEY, list.slice(-MAX_EVENTS));
     }
   } catch (e) { /* ignore */ }
+  return payload;
+}
 
-  const endpoint = config.trackUrl || (config.apiBase ? `${config.apiBase.replace(/\/+$/, '')}/api/v1/events` : '');
+function eventsEndpoint() {
+  return config.trackUrl || (config.apiBase ? `${config.apiBase.replace(/\/+$/, '')}/api/v1/events` : '');
+}
+
+// 上报埋点：本地调试记录 + 统一协议 POST（trackUrl 缺省为 `${apiBase}/api/v1/events`）。
+function track(event, props) {
+  const payload = buildPayload(event, props);
+  if (!payload) return null;
+  const endpoint = eventsEndpoint();
   if (endpoint && typeof wx !== 'undefined' && wx.request) {
     wx.request({
       url: endpoint,
@@ -215,6 +251,38 @@ function track(event, props) {
     });
   }
   return payload;
+}
+
+// 需要服务端 created_at 顺序（upload_start 先于建任务产生的 upload_success）时使用；
+// 等待请求完成或短超时后 resolve，失败静默。
+function trackAsync(event, props, options) {
+  const payload = buildPayload(event, props);
+  if (!payload) return Promise.resolve(null);
+  const endpoint = eventsEndpoint();
+  if (!endpoint || typeof wx === 'undefined' || !wx.request) return Promise.resolve(payload);
+  const timeoutMs = (options && options.timeoutMs) || 1500;
+  return new Promise(function (resolve) {
+    let done = false;
+    function finish() {
+      if (done) return;
+      done = true;
+      resolve(payload);
+    }
+    const timer = setTimeout(finish, timeoutMs);
+    try {
+      wx.request({
+        url: endpoint,
+        method: 'POST',
+        data: payload,
+        header: { 'Content-Type': 'application/json', 'X-CG-Client': 'miniprogram' },
+        timeout: 5000,
+        complete() { clearTimeout(timer); finish(); }
+      });
+    } catch (e) {
+      clearTimeout(timer);
+      finish();
+    }
+  });
 }
 
 function trackError(step, errorCode, extra) {
@@ -236,6 +304,8 @@ module.exports = {
   getAnonId,
   getSessionId,
   sanitizeProps,
+  randomHex,
   track,
+  trackAsync,
   trackError,
 };

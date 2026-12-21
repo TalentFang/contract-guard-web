@@ -1,5 +1,6 @@
 // 纯 JS 单元测试入口：node miniprogram/tests/run.js
 const assert = require('assert');
+const fs = require('fs');
 
 let passed = 0;
 let failed = 0;
@@ -106,6 +107,17 @@ test('buildLockPlaceholders 最多 3 个占位', () => {
 });
 
 console.log('\n[tracker.js]');
+test('randomHex 使用密码学安全随机源且输出长度正确', () => {
+  assert.strictEqual(typeof tracker.randomHex, 'function');
+  const a = tracker.randomHex(16);
+  const b = tracker.randomHex(16);
+  assert.match(a, /^[0-9a-f]{32}$/);
+  assert.match(b, /^[0-9a-f]{32}$/);
+  assert.notStrictEqual(a, b);
+  const src = fs.readFileSync(require.resolve('../utils/tracker.js'), 'utf8');
+  assert.ok(src.includes('getRandomValues'), '优先使用 getRandomValues 安全随机源');
+});
+
 test('extractSource 提取 scene / UTM 参数', () => {
   const source = tracker.extractSource({ scene: '1047', utm_source: 'wx', from: 'poster', utm_medium: '' });
   assert.strictEqual(source.scene, '1047');

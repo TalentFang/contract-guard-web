@@ -676,15 +676,41 @@ await test('P0 回归：任务 API 携带 X-CG 匿名/会话头，upload_start �
     assert.equal(h['X-CG-Session-Id'], sess);
     assert.match(anon, /^anon_[0-9a-f]{32}$/);
     assert.match(sess, /^sess_[0-9a-f]{24}$/);
-    // 静态检查真实上传页顺序：先上报 upload_start，再调用 createJobFromFile
+    // 静态检查真实上传页顺序：先 await 上报 upload_start，再调用 createJobFromFile
     const uploadSrc = fs.readFileSync(path.join(WEB_ROOT, 'assets', 'upload.js'), 'utf8');
-    const trackIdx = uploadSrc.indexOf("track('upload_start'");
+    const trackIdx = uploadSrc.indexOf("await trackAsync('upload_start'");
     const createIdx = uploadSrc.indexOf('createJobFromFile(file)');
-    assert.ok(trackIdx >= 0 && createIdx > trackIdx, 'upload_start 必须在创建任务之前上报');
+    assert.ok(trackIdx >= 0 && createIdx > trackIdx, 'upload_start 必须在创建任务之前上报并等待完成');
     assert.equal(uploadSrc.includes("track('upload',"), false, '不应在上传成功后重复上报 upload_start');
   } finally {
     globalThis.fetch = savedFetch;
     session.clearToken();
+  }
+});
+
+await test('trackAsync：等待上报完成后 resolve，失败/超时静默不影响主流程', async () => {
+  resetEnv();
+  const cfg = globalThis.window.CG_CONFIG;
+  const saved = { ...cfg };
+  const savedFetch = globalThis.fetch;
+  try {
+    cfg.ANALYTICS_ENDPOINT = 'https://events.example.test/collect';
+    let resolved = false;
+    let release;
+    globalThis.fetch = () => new Promise((resolve) => { release = () => { resolved = true; resolve({ ok: true }); }; });
+    const p = analytics.trackAsync('upload_start', { file_type: 'pdf' }).then((payload) => ({ payload, seen: resolved }));
+    assert.equal(resolved, false, '未收到响应前 trackAsync 不应 resolve');
+    release();
+    const { payload, seen } = await p;
+    assert.equal(seen, true);
+    assert.equal(payload.name, 'upload_start');
+    // 上报异常静默
+    globalThis.fetch = async () => { throw new Error('network'); };
+    const p2 = await analytics.trackAsync('visit', {});
+    assert.equal(p2.name, 'visit');
+  } finally {
+    globalThis.fetch = savedFetch;
+    Object.assign(cfg, saved);
   }
 });
 

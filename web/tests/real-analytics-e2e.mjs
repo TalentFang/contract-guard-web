@@ -116,8 +116,8 @@ try {
     const api = await import('/assets/api.js');
     const analytics = await import('/assets/analytics.js');
     session.setMockMode(false);
-    analytics.track('visit', { page: '/upload' });
-    analytics.track('upload_start', { file_type: 'application/pdf', size_kb: 1 });
+    await analytics.trackAsync('visit', { page: '/upload' });
+    await analytics.trackAsync('upload_start', { file_type: 'application/pdf', size_kb: 1 });
     const content = 'BT /F1 12 Tf 72 720 Td (This agreement includes a penalty clause and unilateral termination right.) Tj ET';
     const objs = [
       '<< /Type /Catalog /Pages 2 0 R >>',
@@ -142,7 +142,7 @@ try {
       await new Promise((r) => setTimeout(r, 300));
     }
     if (!job || job.status !== 'done') throw new Error('job not done');
-    analytics.track('paywall_view', { track_id: created.track_id, mock: true });
+    await analytics.trackAsync('paywall_view', { track_id: created.track_id, mock: true });
     const r = await fetch(API + '/api/v1/jobs/' + created.job_id + '/mock-pay', {
       method: 'POST',
       headers: {
