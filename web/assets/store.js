@@ -31,7 +31,7 @@ function writeJson(key, value) {
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
   const now = Date.now();
-  return {
+  const entry = {
     id: String(raw.id),
     filename: String(raw.filename || ''),
     title: String(raw.title || ''),
@@ -46,6 +46,9 @@ function normalizeEntry(raw) {
     createdAt: Number(raw.createdAt) || now,
     updatedAt: Number(raw.updatedAt) || Number(raw.createdAt) || now,
   };
+  // 仅在实际存在时保留随机 track_id（兼容旧记录结构）
+  if (raw.track_id) entry.track_id = String(raw.track_id);
+  return entry;
 }
 
 function readAllHistory() {

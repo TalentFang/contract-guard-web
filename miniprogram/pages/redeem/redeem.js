@@ -57,7 +57,7 @@ Page({
       wx.showToast({ title: '请输入兑换码', icon: 'none' });
       return;
     }
-    tracker.track('redeem_submit', { page: 'redeem', job_id: jobId });
+    tracker.track('checkout_start', { page: 'redeem' });
     if (!jobId) {
       // 还没有报告：保存兑换码，上传完成进入报告页时自动预填
       storage.set(PENDING_CODE_KEY, code);
@@ -76,7 +76,6 @@ Page({
     try {
       await api.redeemJob(jobId, code);
       storage.remove(PENDING_CODE_KEY);
-      tracker.track('redeem_success', { page: 'redeem', job_id: jobId });
       wx.showToast({ title: '解锁成功', icon: 'success' });
       setTimeout(() => {
         wx.redirectTo({ url: `/pages/report/report?id=${encodeURIComponent(jobId)}` });

@@ -7,7 +7,7 @@ import {
 import {
   pair, createJobFromText, getJob, redeemJob, deleteJob,
 } from './lib/api.js';
-import { track } from './lib/analytics.js';
+import { track, trackAsync, trackVisitOnce } from './lib/analytics.js';
 
 const els = {
   jobChip: document.getElementById('jobChip'),
@@ -193,12 +193,12 @@ async function trackReportEvents(job) {
   const doneKey = `report:${job.id}`;
   if (!state.tracked.has(doneKey)) {
     state.tracked.add(doneKey);
-    await track('report', { job_id: job.id, mock: state.settings.mockMode });
+    await track('report', { track_id: job.track_id || '', mock: state.settings.mockMode });
   }
   const paywallKey = `paywall:${job.id}`;
   if (!report.unlocked && !state.tracked.has(paywallKey)) {
     state.tracked.add(paywallKey);
-    await track('paywall', { job_id: job.id, mock: state.settings.mockMode });
+    await track('paywall', { track_id: job.track_id || '', mock: state.settings.mockMode });
   }
 }
 
@@ -453,11 +453,11 @@ async function submitCurrentDoc() {
   state.busy = true;
   els.submitDocBtn.disabled = true;
   try {
+    await trackAsync('upload_start', { channel: 'extension-panel', mock: state.settings.mockMode });
     const res = await createJobFromText({ blocks: doc.blocks, filename: doc.filename || '合同' });
     await setCurrentJobId(res.job_id);
     state.jobId = res.job_id;
-    state.job = { id: res.job_id, status: res.status || 'queued' };
-    await track('upload', { source: 'extension-panel', mock: state.settings.mockMode });
+    state.job = { id: res.job_id, track_id: res.track_id || '', status: res.status || 'queued' };
     showToast('已提交审查');
     await loadJob();
   } catch (err) {
@@ -498,8 +498,8 @@ async function handleRedeem() {
   }
   els.redeemBtn.disabled = true;
   try {
+    await track('checkout_start', { track_id: (state.job && state.job.track_id) || '', channel: 'extension-redeem', mock: state.settings.mockMode });
     await redeemJob(state.jobId, code);
-    await track('pay', { job_id: state.jobId, channel: 'extension-redeem', mock: state.settings.mockMode });
     els.redeemInput.value = '';
     showToast('解锁成功');
     await loadJob();
@@ -614,6 +614,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 async function init() {
+  trackVisitOnce();
   state.settings = await getSettings();
   fillSettingsForm();
   const auth = await getAuth();

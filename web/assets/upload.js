@@ -2,7 +2,7 @@
 import { initSession, setToken, getToken, getUserId, isMock, probeLocalStorage } from './session.js';
 import { mountChrome, showError, showStorageWarning, el } from './ui.js';
 import { createJobFromFile, createPairCode } from './api.js';
-import { track, trackWebOpenOnce } from './analytics.js';
+import { track, trackAsync, trackError, trackWebOpenOnce } from './analytics.js';
 import * as store from './store.js';
 import { deleteJobAndLocal, syncHistory, statusInfo } from './restore.js';
 
@@ -111,12 +111,20 @@ submitBtn.addEventListener('click', async () => {
   uploadStatus.textContent = '正在上传并提交审查…';
   try {
     const file = selectedFile;
+    // 先上报并等待 upload_start 完成，再发起创建任务请求：
+    // 服务端以 created_at 作为漏斗权威时间，保证 upload_start 先于 upload_success；
+    // 上报失败/超时静默不阻塞上传。
+    await trackAsync('upload_start', {
+      file_type: file.type || 'unknown',
+      size_kb: Math.round(file.size / 1024),
+    });
     const res = await createJobFromFile(file);
     const jobId = res && (res.job_id || res.id);
     if (!jobId) throw new Error('后端未返回任务 ID');
     const now = Date.now();
     const record = {
       id: String(jobId),
+      track_id: typeof res.track_id === 'string' ? res.track_id : '',
       filename: file.name || '',
       status: 'queued',
       owner: getUserId(),
@@ -128,11 +136,6 @@ submitBtn.addEventListener('click', async () => {
     store.upsertHistory(record);
     store.setCurrentJob(record);
     showStorageWarning(storageWarning);
-    track('upload', {
-      job_id: jobId,
-      file_type: file.type || 'unknown',
-      size_kb: Math.round(file.size / 1024),
-    });
     uploadStatus.textContent = '上传成功，正在打开报告…';
     submitBtn.textContent = '正在打开报告…';
     // 仅允许站内报告路径，避免开放重定向
@@ -142,6 +145,7 @@ submitBtn.addEventListener('click', async () => {
     }
     location.assign(target.pathname);
   } catch (err) {
+    trackError('upload', err && err.status ? `http_${err.status}` : 'upload_failed');
     showError(uploadError, err.message || '上传失败，请重试');
     uploadStatus.textContent = '';
     submitBtn.textContent = originalLabel;

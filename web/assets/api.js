@@ -1,5 +1,5 @@
 // Web API 客户端：封装 FastAPI 契约 v1 调用与内置 Mock 开关。
-import { getApiBase, getToken, isMock } from './session.js';
+import { getApiBase, getToken, isMock, getAnonId, getSessionId } from './session.js';
 import { mockHandle } from './mock.js';
 
 export class ApiError extends Error {
@@ -24,6 +24,11 @@ async function request(path, options = {}) {
   const token = getToken();
   const headers = { ...(options.headers || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
+  // 匿名统计标识随 API 请求透传，服务端据此关联任务与匿名事件（不发送 user_id/job_id 到事件表）
+  const anonId = getAnonId();
+  const sessionId = getSessionId();
+  if (anonId && !headers['X-CG-Anon-Id']) headers['X-CG-Anon-Id'] = anonId;
+  if (sessionId && !headers['X-CG-Session-Id']) headers['X-CG-Session-Id'] = sessionId;
   if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }

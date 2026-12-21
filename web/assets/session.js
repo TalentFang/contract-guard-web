@@ -8,6 +8,8 @@ const LS = {
   utm: 'cg_utm',
   clientId: 'cg_client_id',
   events: 'cg_events',
+  // 匿名统计标识：本地随机生成，180 天轮换；不含用户 id/设备指纹
+  anonId: 'cg_anon_id_v1',
   // 新增：当前任务、历史报告索引与最近报告快照（刷新/切页后恢复状态）
   currentJob: 'cg_current_job',
   history: 'cg_history',
@@ -177,6 +179,60 @@ export function clearToken() {
   }
   // 登出时同步清理报告快照与当前任务，历史索引按 owner 保留但不会对匿名/新账号展示
   clearIdentityScopedCache();
+}
+
+// 匿名统计标识：128bit 随机，本地保存 180 天后轮换；不依赖用户 id、IP、设备指纹。
+export const ANON_ROTATE_DAYS = 180;
+const ANON_ROTATE_MS = ANON_ROTATE_DAYS * 24 * 60 * 60 * 1000;
+const ANON_RE = /^anon_[0-9a-f]{32}$/;
+const SESSION_RE = /^sess_[0-9a-f]{24}$/;
+
+function randomHex(byteLen) {
+  try {
+    const c = globalThis.crypto || crypto;
+    const buf = new Uint8Array(byteLen);
+    c.getRandomValues(buf);
+    return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    let out = '';
+    while (out.length < byteLen * 2) out += Math.floor(Math.random() * 16).toString(16);
+    return out.slice(0, byteLen * 2);
+  }
+}
+
+export function getAnonId(now = Date.now()) {
+  try {
+    const raw = safeGet(LS.anonId);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (
+        parsed && ANON_RE.test(parsed.id)
+        && Number.isFinite(parsed.rotatedAt)
+        && now >= parsed.rotatedAt
+        && now - parsed.rotatedAt < ANON_ROTATE_MS
+      ) {
+        return parsed.id;
+      }
+    }
+  } catch { /* 无效/损坏则重新生成 */ }
+  const id = `anon_${randomHex(16)}`;
+  safeSet(LS.anonId, JSON.stringify({ id, rotatedAt: now }));
+  return id;
+}
+
+// 页面会话级随机 id：仅存 sessionStorage，关闭标签页即失效（用于会话内去重/漏斗分析）。
+let memorySessionId = '';
+export function getSessionId() {
+  try {
+    const existing = sessionStorage.getItem('cg_session_id');
+    if (existing && SESSION_RE.test(existing)) return existing;
+    const id = `sess_${randomHex(12)}`;
+    sessionStorage.setItem('cg_session_id', id);
+    return id;
+  } catch {
+    if (!memorySessionId) memorySessionId = `sess_${randomHex(12)}`;
+    return memorySessionId;
+  }
 }
 
 export function getUtm() {

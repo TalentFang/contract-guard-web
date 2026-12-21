@@ -2,7 +2,7 @@
 import { initSession, isMock, cfg, probeLocalStorage } from './session.js';
 import { mountChrome, showError, showStorageWarning } from './ui.js';
 import { redeemJob } from './api.js';
-import { track, trackWebOpenOnce } from './analytics.js';
+import { track, trackError, trackWebOpenOnce } from './analytics.js';
 import * as store from './store.js';
 import { fetchAndApplyJob, errorKind } from './restore.js';
 
@@ -130,7 +130,10 @@ if (jobId) {
     redeemBtn.textContent = '解锁中…';
     try {
       await redeemJob(jobId, code);
-      track('pay', { job_id: jobId, mock: isMock() });
+      track('pay', {
+        track_id: (store.getHistory().find((it) => it.id === String(jobId)) || {}).track_id || '',
+        mock: isMock(),
+      });
       // 解锁成功后同步本地状态，避免回到报告页先看到锁定的旧缓存
       const existing = store.getHistory().find((it) => it.id === String(jobId)) || null;
       store.upsertHistory({ ...(existing || {}), id: jobId, unlocked: true });
@@ -146,6 +149,7 @@ if (jobId) {
         }
       }, 1200);
     } catch (err) {
+      trackError('checkout', `redeem_${errorKind(err)}`);
       showError(redeemError, err.message || '解锁失败，请检查兑换码');
       const kind = errorKind(err);
       if (kind === 'not_found' || kind === 'unauthorized') {

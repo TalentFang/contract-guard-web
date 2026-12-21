@@ -14,7 +14,7 @@ async function setupPanelBehavior() {
 chrome.runtime.onInstalled.addListener(async (details) => {
   await setupPanelBehavior();
   if (details.reason === 'install') {
-    // 最小化埋点：安装事件（仅控制台 + 本地存储，不上传合同内容）。
+    // 安装时记录 visit（匿名事件，不上传合同内容）。
     await track('install');
     // 安装后打开阅读页，便于用户直接选择合同文件。
     try {
