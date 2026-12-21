@@ -6,7 +6,7 @@ import {
 } from './lib/config.js';
 import { createJobFromText } from './lib/api.js';
 import { findNormalized } from './lib/normalize.js';
-import { track } from './lib/analytics.js';
+import { track, trackVisitOnce } from './lib/analytics.js';
 
 // pdf.js 本地资源（全部打包在扩展内，无 CDN / 远程代码）。
 pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('vendor/pdfjs/pdf.worker.min.mjs');
@@ -230,12 +230,12 @@ async function submitReview() {
   const settings = await getSettings();
   els.resubmitBtn.disabled = true;
   try {
+    await track('upload_start', { channel: 'extension-reader', mock: settings.mockMode });
     const payload = { blocks: state.blocks, filename: state.filename };
     const res = await createJobFromText(payload);
     state.currentJobId = res.job_id;
     await setCurrentJobId(res.job_id);
     updateJobBadge();
-    await track('upload', { source: 'extension', mock: settings.mockMode });
     setStatus(`已提交审查（任务 ${res.job_id}）。请在侧边栏查看风险清单，点击条目可跳页高亮。`);
     showToast('已提交审查，请打开侧边栏查看结果');
   } catch (err) {
@@ -409,6 +409,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 // 启动：恢复上次文档与任务状态
 async function init() {
+  trackVisitOnce();
   try {
     // 记录当前阅读页标签页 ID，便于侧边栏聚焦（无需 tabs 权限）。
     const tab = await chrome.tabs.getCurrent();

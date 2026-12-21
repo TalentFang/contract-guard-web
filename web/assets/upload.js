@@ -111,6 +111,12 @@ submitBtn.addEventListener('click', async () => {
   uploadStatus.textContent = '正在上传并提交审查…';
   try {
     const file = selectedFile;
+    // 先上报 upload_start（occurred_at 早于服务端 upload_success），再发起创建任务请求，
+    // 保证真实浏览器路径下漏斗单调有序；不等待上报完成，失败不影响上传。
+    track('upload_start', {
+      file_type: file.type || 'unknown',
+      size_kb: Math.round(file.size / 1024),
+    });
     const res = await createJobFromFile(file);
     const jobId = res && (res.job_id || res.id);
     if (!jobId) throw new Error('后端未返回任务 ID');
@@ -129,11 +135,6 @@ submitBtn.addEventListener('click', async () => {
     store.upsertHistory(record);
     store.setCurrentJob(record);
     showStorageWarning(storageWarning);
-    track('upload', {
-      track_id: record.track_id,
-      file_type: file.type || 'unknown',
-      size_kb: Math.round(file.size / 1024),
-    });
     uploadStatus.textContent = '上传成功，正在打开报告…';
     submitBtn.textContent = '正在打开报告…';
     // 仅允许站内报告路径，避免开放重定向

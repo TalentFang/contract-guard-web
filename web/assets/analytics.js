@@ -102,6 +102,7 @@ export function track(event, props = {}) {
   // 错误事件必须带可聚合的 step/error_code，避免前端出现空事件
   if (name === 'error' && !cleanProps.step) cleanProps.step = 'unknown';
 
+  const utm = collectUtm();
   const payload = {
     name,
     event_id: eventId(),
@@ -110,18 +111,19 @@ export function track(event, props = {}) {
     page_path: String((typeof location !== 'undefined' && location.pathname) || '').slice(0, 200),
     referrer: referrerOrigin(),
     occurred_at: new Date().toISOString(),
-    utm: collectUtm(),
+    // 统一协议：UTM 为顶层字段（服务端 extract_utm 读取顶层；不再发送嵌套 utm 对象）
+    ...utm,
     props: cleanProps,
   };
   if (trackId) payload.track_id = trackId;
 
-  // 本地仅保留最近 200 条调试记录（不含敏感字段）
+  // 本地仅保留最近 50 条调试记录（不含敏感字段）
   try {
     const raw = localStorage.getItem(LS.events);
     const list = raw ? JSON.parse(raw) : [];
     if (Array.isArray(list)) {
       list.push(payload);
-      localStorage.setItem(LS.events, JSON.stringify(list.slice(-200)));
+      localStorage.setItem(LS.events, JSON.stringify(list.slice(-50)));
     }
   } catch { /* 忽略本地存储失败 */ }
 

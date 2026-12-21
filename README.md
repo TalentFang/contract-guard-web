@@ -20,7 +20,7 @@ npm start
 ```
 
 - 用 `PORT=5174 npm start` 可换端口。
-- 配置在 `web/assets/config.js`（本地默认：`API_BASE` 为空串表示同源，`session.js` 在本地静态开发 `localhost:5173` 下自动回退 `http://localhost:8000`；`PAYMENT_QR_URL` 默认空，`checkout.js` 回退占位图 `/assets/payment-qr.svg`；`ANALYTICS_ENDPOINT` 默认空，事件只记录控制台 + localStorage `cg_events`）。生产部署通过 `web/server.mjs` 运行时把 `API_BASE`、`PAYMENT_QR_URL`、`ANALYTICS_ENDPOINT`、`MOCK_DEFAULT` 注入 `window.CG_CONFIG`（等价于在 `config.js` 之前预置该对象）；扩展用 `node extension/scripts/configure.mjs --api https://<生产API域名> --web https://<生产Web域名>` 注入 `extension/lib/config.js` 与 `manifest.json` 主机权限；小程序用不入库的 `miniprogram/config.override.js` 覆盖生产域名（示例见 `config.override.example.js`）。生产域名示例为占位，上线前必须替换。
+- 配置在 `web/assets/config.js`（本地默认：`API_BASE` 为空串表示同源，`session.js` 在本地静态开发 `localhost:5173` 下自动回退 `http://localhost:8000`；`PAYMENT_QR_URL` 默认空，`checkout.js` 回退占位图 `/assets/payment-qr.svg`；`ANALYTICS_ENDPOINT` 默认空时回退 `${API_BASE}/api/v1/events`（未配置后端地址时仅本地调试记录 + localStorage `cg_events` 最近 50 条））。生产部署通过 `web/server.mjs` 运行时把 `API_BASE`、`PAYMENT_QR_URL`、`ANALYTICS_ENDPOINT`、`MOCK_DEFAULT` 注入 `window.CG_CONFIG`（等价于在 `config.js` 之前预置该对象）；扩展用 `node extension/scripts/configure.mjs --api https://<生产API域名> --web https://<生产Web域名>` 注入 `extension/lib/config.js` 与 `manifest.json` 主机权限；小程序用不入库的 `miniprogram/config.override.js` 覆盖生产域名（示例见 `config.override.example.js`）。生产域名示例为占位，上线前必须替换。
 - 页面右上角「演示模式」可在无后端时切换本地 Mock；也可用 URL 参数 `?mock=1`。演示模式不请求后端，数据保存在浏览器 localStorage。
 - 配对码：`/upload` 页点击生成；后端返回 32 位十六进制一次性配对码（128bit 熵），同时返回 `token` / `user_id`，Web 保存到 localStorage，后续上传 / 报告 / 解锁 / 删除请求自动携带 `Authorization: Bearer <token>`。Mock 模式同样生成高熵 32 位十六进制配对码。
 - Mock 兑换码：`CG-MOCK`（兑换码统一以 `CG-` 开头，仅用于收银台 / 侧边栏解锁；不要与配对码混用）。
@@ -51,7 +51,7 @@ npm start
 - sidePanel：风险清单按高/中/低展示，含页码、原文摘录、风险理由、修改建议；未解锁时仅展示 1 条完整高风险 + 总风险数，其余显示锁定占位；内联兑换码解锁；一键删除（`DELETE /api/v1/jobs/{id}`）。
 - 点击风险条目向阅读页发消息，按 quote 归一化匹配（忽略空白/标点/全半角/大小写差异）→ 自动跳页并高亮原文。
 - 配对码登录、设置、错误提示、空状态；打开 Web 收银台 / 上传页时通过 URL fragment 传递 token、API 地址与 Mock 开关（与 Web 共用登录态，fragment 不发送到服务端）。
-- 最小埋点：`install`、`pair`、`upload`、`report`、`paywall`、`pay`（控制台 + `chrome.storage.local` 的 `cg_events`，最多 100 条，不采集合同原文）。
+- 最小埋点：按统一 M2 协议上报 `visit`、`upload_start`、`report_view`、`paywall_view`、`checkout_start`、`error` 等白名单事件（`anon_id` 本地随机 128bit、180 天轮换；`session_id` 会话级；不含原始 job_id/user_id/IP/合同原文；本地 `cg_events` 仅保留最近 50 条调试记录）。
 
 ### Web `web/`
 - `/upload`：图片 / 扫描 PDF 上传（multipart 字段 `file`，≤50MB）、Mock 开关、配对码生成（保存后端返回的 `token` / `user_id`，后续请求携带 `Authorization: Bearer <token>`）、继续上次审查入口、历史报告列表（按用户过滤，支持刷新校验、状态/风险数/解锁态展示与删除本地及远端任务）。
@@ -66,16 +66,17 @@ npm start
 cd web
 npm test                 # 自动化单元/集成测试（零依赖，Mock + 假后端）
 node tests/real-backend.mjs  # 可选：对真实后端 http://127.0.0.1:8000 做上传→恢复→401→删除联调
+node tests/real-analytics-e2e.mjs  # 真实浏览器埋点端到端：headless Chrome 上传→报告→解锁→漏斗六步=1（自动起临时后端）
 ```
-- 埋点：`web_open`、`upload`、`report`、`paywall`、`pay`（控制台 + localStorage `cg_events`，最多 200 条，可选 `ANALYTICS_ENDPOINT` 上报）。
+- 埋点：统一 M2 事件协议（旧名 `web_open/upload/report/paywall/pay` 仅本地映射为 `visit/upload_start/report_view/paywall_view/checkout_start` 后上报）；`anon_id` 本地随机 128bit、180 天轮换；`upload_start` 在创建任务请求前上报，服务端权威 `upload_success/report_done/unlock` 自动归因；不发送原始 job_id/user_id/IP/合同原文；本地 `cg_events` 仅保留最近 50 条；上报地址 `${API_BASE}/api/v1/events`，可用 `ANALYTICS_ENDPOINT` 覆盖。详见 [docs/analytics.md](docs/analytics.md)。
 - 所有页面顶部固定免责声明；文案避免「胜诉」及结果承诺。
 
 ## 本地自测
 
 已用本地 Mock 走通并自动化验证：
-- Web：上传 → 报告（未解锁 1 条完整 + 4 条锁定）→ 打印 → 收银台（二维码占位图加载 / 无效兑换码报错 / 有效兑换码 `CG-MOCK` 解锁）→ 完整报告；32 位十六进制配对码生成并保存 token/user_id、隐私页、埋点事件均通过（`npm test` 18/18 检查）；`web/tests/server-runtime.test.mjs` 11/11 检查（运行时配置注入、私有收款码、路径/编码校验与占位图回退）。
+- Web：上传 → 报告（未解锁 1 条完整 + 4 条锁定）→ 打印 → 收银台（二维码占位图加载 / 无效兑换码报错 / 有效兑换码 `CG-MOCK` 解锁）→ 完整报告；32 位十六进制配对码生成并保存 token/user_id、隐私页、埋点事件、匿名头与事件顺序均通过（`cd web && node tests/run.js`，24 项检查）；`web/tests/server-runtime.test.mjs` 11/11 检查（运行时配置注入、私有收款码、路径/编码校验与占位图回退）。
 - 真实 fetch 鉴权（本地 stub 后端 + 非 Mock 模式）：配对码接口返回并保存 token/user_id → 后续 upload / report / redeem / delete 请求均携带 `Authorization: Bearer <token>`（6/6 检查）。
-- 扩展：配对码登录并写入 `chrome.storage.local` → 内置阅读页本地抽取中文 PDF 文本（带 `page_no`）→ 提交任务 → 侧边栏锁定态（1 条完整 + 锁定占位）→ 点击条目跳页高亮 → 内联兑换解锁（`CG-MOCK`）→ 埋点 → 一键删除；含第二个阅读页从存储恢复文本（20/20 检查）。
+- 扩展：配对码登录并写入 `chrome.storage.local` → 内置阅读页本地抽取中文 PDF 文本（带 `page_no`）→ 提交任务 → 侧边栏锁定态（1 条完整 + 锁定占位）→ 点击条目跳页高亮 → 内联兑换解锁（`CG-MOCK`）→ 埋点 → 一键删除；含第二个阅读页从存储恢复文本（`node extension/tests/run.js`，见测试输出）。
 - 真实 FastAPI 后端未在本次自测中启动；功能流程通过内置 Mock 验证，Bearer 头传递另用本地 stub 后端验证，Mock 字段与 API.md v1 保持一致。
 
 ## 未实现 / 需要后端或运营配合

@@ -30,8 +30,8 @@ module.exports = {
   customerWechat: '',
   purchaseNote: '如需获取兑换码或帮助，请联系服务提供方。',
 
-  // 可选：事件埋点上报地址（POST JSON）。留空则只打印到 console
-  trackUrl: '',
+  // 匿名事件上报地址（统一 M2 协议 POST JSON）：默认 `${apiBase}/api/v1/events`
+  trackUrl: 'http://localhost:8000/api/v1/events',
 
   // 可选：隐私政策外链；留空则跳转小程序内 pages/privacy/privacy
   privacyUrl: '',

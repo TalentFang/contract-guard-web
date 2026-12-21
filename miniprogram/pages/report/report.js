@@ -50,7 +50,7 @@ Page({
       showRedeem: Boolean(pendingCode)
     };
     this.setData(initData);
-    tracker.track('page_view', { page: 'report', job_id: jobId });
+    tracker.track('visit', { page: 'report' });
     if (!jobId) {
       this.setData({ loading: false, error: '缺少报告编号，请返回首页重新上传' });
       return;
@@ -80,7 +80,7 @@ Page({
       this.handleJob(job);
     } catch (err) {
       this.setData({ loading: false, error: (err && err.message) || '获取报告失败，请稍后重试' });
-      tracker.track('report_load_fail', { job_id: jobId, message: (err && err.message) || '' });
+      tracker.trackError('report', 'load_fail');
     }
   },
 
@@ -88,6 +88,7 @@ Page({
   handleJob(job) {
     const status = (job && job.status) || 'queued';
     if (status === 'done') {
+      this._trackId = (job && job.track_id) || (job && job.report && job.report.track_id) || '';
       this.setData({ loading: false, status, statusText: STATUS_TEXT.done });
       this.applyReport(job.report);
       return;
@@ -120,6 +121,7 @@ Page({
     poller.promise.then(job => {
       this.poller = null;
       if (job.status === 'done') {
+        this._trackId = (job && job.track_id) || (job && job.report && job.report.track_id) || '';
         this.setData({ loading: false, status: 'done', statusText: STATUS_TEXT.done });
         this.applyReport(job.report);
       } else {
@@ -159,16 +161,16 @@ Page({
       // 解锁后自动收起兑换区
       showRedeem: view.unlocked ? false : this.data.showRedeem
     });
-    tracker.track(view.unlocked ? 'report_view_unlocked' : 'report_view_locked', {
-      job_id: this.data.jobId,
-      total_risks: view.summary.total_risks,
-      locked_count: view.lockedCount
+    const trackId = this._trackId || '';
+    tracker.track(view.unlocked ? 'report_view' : 'paywall_view', {
+      track_id: trackId,
+      result: view.unlocked ? 'ok' : 'skipped',
     });
     if (!view.unlocked) {
-      tracker.track('paywall_view', { job_id: this.data.jobId, locked_count: view.lockedCount });
+      tracker.track('paywall_view', { track_id: trackId });
     }
     if (!prevUnlocked && view.unlocked) {
-      tracker.track('redeem_success', { job_id: this.data.jobId });
+      // unlock 由服务端权威写入，客户端不再上报。
     }
   },
 
@@ -180,7 +182,7 @@ Page({
   // 展开兑换码输入区
   showRedeemPanel() {
     this.setData({ showRedeem: true });
-    tracker.track('redeem_click', { job_id: this.data.jobId });
+    tracker.track('checkout_start', { channel: 'miniprogram-redeem' });
   },
 
   // 收起兑换码输入区
@@ -201,7 +203,7 @@ Page({
       return;
     }
     const jobId = this.data.jobId;
-    tracker.track('redeem_submit', { job_id: jobId });
+    tracker.track('checkout_start', { channel: 'miniprogram-redeem' });
     this.setData({ redeeming: true });
     try {
       await api.redeemJob(jobId, code);

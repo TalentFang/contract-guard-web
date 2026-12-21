@@ -1,0 +1,31 @@
+# 前端埋点与隐私口径（M2 B 线）
+
+## 统一事件协议
+
+- 上报端点：`POST ${API_BASE}/api/v1/events`（可用 `window.CG_CONFIG.ANALYTICS_ENDPOINT` 覆盖）。
+- 请求体：`name`、`event_id`、`anon_id`、`session_id`、`page_path`、`referrer`、顶层 `utm_source/utm_medium/utm_campaign/utm_term/utm_content`、`occurred_at`、`props`、可选 `track_id`（32 hex 随机任务关联键，不是原始 job_id）。
+- 客户端白名单：`visit`、`upload_start`、`report_view`、`paywall_view`、`checkout_start`、`error`。旧事件名在本地映射：`web_open→visit`、`upload→upload_start`、`report→report_view`、`paywall→paywall_view`、`pay→checkout_start`。
+- 服务端权威事件：`upload_success`（创建任务成功）、`report_done`（报告完成）、`unlock`（兑换/mock 支付解锁）由后端写入并绑定任务 `anon_id`；客户端不得上报这些名称，也不得使用 `srv:` 前缀的 `event_id`。
+- 真实 Web 顺序：`visit`（会话首次）→ `upload_start`（发起创建任务请求之前上报）→ 服务端 `upload_success/report_done` → `paywall_view` → 服务端 `unlock`。服务端按 `occurred_at` 排序，确保上传开始先于上传成功。
+- 匿名标识：`anon_id = anon_<32hex>`，浏览器本地随机生成、无设备指纹，180 天轮换；`session_id = sess_<24hex>`，sessionStorage 会话级。任务相关 API 请求附带 `X-CG-Anon-Id` / `X-CG-Session-Id`，供服务端权威事件归因。
+- 隐私底线：事件请求不发送 `Authorization`；不存原始 `job_id`、`user_id`、IP、文件名、合同原文、token；`page_path` 去掉 query/hash，`referrer` 仅保留 `scheme://host`；`props` 仅白名单键；本地 `cg_events` 仅保留最近 50 条调试记录。
+
+## 三端接入
+
+- Web：`web/assets/analytics.js`、`api.js`、`upload.js`、`report.js`、`checkout.js`、`session.js`。
+- 扩展：`extension/lib/analytics.js`（`chrome.storage.local` 保存匿名标识；sidePanel/reader/background 调用）。
+- 小程序：`miniprogram/utils/tracker.js`（`miniprogram/config.js` 的 `trackUrl` 可配置，默认 `http://localhost:8000/api/v1/events`；上传/报告/兑换页接入）。
+
+## 测试命令
+
+```sh
+cd web && node tests/run.js                     # Web 单测（含匿名头、事件顺序、隐私披露）
+cd web && node tests/real-analytics-e2e.mjs     # 真实浏览器端到端（headless Chrome + 真实后端 + 漏斗六步=1）
+cd .. && node extension/tests/run.js            # 扩展单测
+node --test web/tests/server-runtime.test.mjs   # 静态服务运行时配置测试
+```
+
+## 隐私披露与待 owner 项
+
+- `web/privacy.html` 已说明匿名统计范围、180 天轮换、K=5 小样本抑制与任务删除/过期清除 `job_ref`。
+- 运营主体名称、联系方式/隐私请求渠道仍为明确占位：`[待 owner 填写：运营主体名称]`、`[待 owner 填写：联系邮箱或隐私请求渠道]`，上线前必须由 owner/法务填写，不得伪造。

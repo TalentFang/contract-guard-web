@@ -656,5 +656,37 @@ await test('隐私披露：匿名统计口径、180 天轮换与 owner 占位明
   assert.doesNotMatch(html, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
 });
 
+await test('P0 回归：任务 API 携带 X-CG 匿名/会话头，upload_start 早于创建任务', async () => {
+  resetEnv();
+  const savedFetch = globalThis.fetch;
+  let captured = null;
+  try {
+    session.setMockMode(false);
+    const anon = session.getAnonId();
+    const sess = session.getSessionId();
+    globalThis.fetch = async (url, opts) => {
+      captured = { url, opts };
+      return { ok: true, status: 202, text: async () => JSON.stringify({ job_id: 'j1', track_id: 'a'.repeat(32) }) };
+    };
+    const file = new File([new Uint8Array([1, 2, 3])], 'c.pdf', { type: 'application/pdf' });
+    await api.createJobFromFile(file);
+    assert.ok(captured, '应发起创建任务请求');
+    const h = captured.opts.headers || {};
+    assert.equal(h['X-CG-Anon-Id'], anon);
+    assert.equal(h['X-CG-Session-Id'], sess);
+    assert.match(anon, /^anon_[0-9a-f]{32}$/);
+    assert.match(sess, /^sess_[0-9a-f]{24}$/);
+    // 静态检查真实上传页顺序：先上报 upload_start，再调用 createJobFromFile
+    const uploadSrc = fs.readFileSync(path.join(WEB_ROOT, 'assets', 'upload.js'), 'utf8');
+    const trackIdx = uploadSrc.indexOf("track('upload_start'");
+    const createIdx = uploadSrc.indexOf('createJobFromFile(file)');
+    assert.ok(trackIdx >= 0 && createIdx > trackIdx, 'upload_start 必须在创建任务之前上报');
+    assert.equal(uploadSrc.includes("track('upload',"), false, '不应在上传成功后重复上报 upload_start');
+  } finally {
+    globalThis.fetch = savedFetch;
+    session.clearToken();
+  }
+});
+
 console.log(`\nWeb 测试结果：${passed} 通过，${failed} 失败`);
 if (failed > 0) process.exit(1);

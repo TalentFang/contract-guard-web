@@ -43,6 +43,8 @@ export function metaFromJob(job, prev) {
     medium: done ? Number(summary.medium || 0) : Number(prev?.medium || 0),
     low: done ? Number(summary.low || 0) : Number(prev?.low || 0),
     unlocked: done ? Boolean(report.unlocked) : Boolean(prev?.unlocked),
+    // 随机 128bit 任务关联键（非原始 job_id）；保留以便恢复后 report/paywall 事件仍能关联任务
+    track_id: (typeof job?.track_id === 'string' && job.track_id) || prev?.track_id || '',
     owner: prev?.owner || getUserId(),
     mock: prev?.mock,
     createdAt: prev?.createdAt,

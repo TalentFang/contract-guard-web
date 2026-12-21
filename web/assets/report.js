@@ -130,7 +130,8 @@ function renderReport(report) {
   reportPanel.hidden = false;
   printBtn.hidden = false;
   deleteJobBtn.hidden = false;
-  const trackId = (report && report.track_id) || (store.getCurrentJob() || {}).track_id || '';
+  const trackId = (report && report.track_id) || (store.getCurrentJob() || {}).track_id
+    || (store.getJobSnapshot(jobId) || {}).track_id || '';
   if (!reportTracked) {
     reportTracked = true;
     track('report', { track_id: trackId, unlocked });

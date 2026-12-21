@@ -209,7 +209,7 @@ Page({
     const ok = await this.confirmPrivacy();
     if (!ok) return;
 
-    tracker.track('upload_submit', { count: this.data.files.length, mock: api.isMock() });
+    tracker.track('upload_start', { channel: 'miniprogram', file_type: 'pdf', mock: api.isMock() });
     this.setData({
       submitting: true,
       uploading: true,
@@ -249,11 +249,10 @@ Page({
         canRetryReport: Boolean(pendingJobId),
         showRetry: Boolean(pendingJobId)
       });
-      tracker.track('upload_fail', { message });
+      tracker.trackError('upload', 'upload_fail', { mock: api.isMock() });
       return;
     }
 
-    tracker.track('upload_success', { job_id: job.job_id });
     this.setData({
       uploading: false,
       uploadProgress: 100,
@@ -263,7 +262,7 @@ Page({
     // 多文件创建返回时任务已结束：done 直接进报告页，failed 展示失败原因
     if (job.status === 'done') {
       this.setData({ submitting: false, status: 'done', statusText: STATUS_TEXT.done });
-      tracker.track('report_open', { job_id: job.job_id, from: 'upload' });
+      tracker.track('report_view', { track_id: job.track_id || '', from: 'upload' });
       wx.redirectTo({ url: `/pages/report/report?id=${encodeURIComponent(job.job_id)}` });
       return;
     }
@@ -302,7 +301,7 @@ Page({
       this.poller = null;
       if (job.status === 'done') {
         this.setData({ submitting: false, status: 'done', statusText: STATUS_TEXT.done });
-        tracker.track('report_open', { job_id: jobId, from: 'upload' });
+        tracker.track('report_view', { track_id: '', from: 'upload' });
         wx.redirectTo({ url: `/pages/report/report?id=${encodeURIComponent(jobId)}` });
       } else {
         const message = (job && job.error) || '审查失败，请重新上传或稍后重试';
@@ -327,7 +326,7 @@ Page({
           pendingJobId: jobId
         });
       }
-      tracker.track('poll_fail', { job_id: jobId, message: (err && err.message) || '' });
+      tracker.trackError('report', 'poll_fail');
     });
   },
 
