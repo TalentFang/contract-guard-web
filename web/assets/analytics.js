@@ -1,20 +1,121 @@
-// 最小化埋点：默认仅控制台 + localStorage（最多 200 条），不包含合同原文与个人信息。
-// 如需上报后端，可在 config.js 配置 ANALYTICS_ENDPOINT（POST JSON）。
-import { LS, cfg, getUtm, getClientId, getToken } from './session.js';
+// 匿名埋点：仅发送白名单事件与受限 props；不发送原始 job_id、user_id、合同文本、IP、文件名或联系人信息。
+// anon_id 本地随机生成并 180 天轮换；每次页面会话生成独立 session_id。
+import { LS, cfg, getApiBase, getUtm, getAnonId, getSessionId } from './session.js';
+
+// 旧事件名到 M2 统一协议的映射（仅允许白名单事件）。
+const EVENT_MAP = {
+  web_open: 'visit',
+  upload: 'upload_start',
+  report: 'report_view',
+  paywall: 'paywall_view',
+  pay: 'checkout_start',
+  error: 'error',
+};
+const ALLOWED_EVENTS = new Set([
+  'visit',
+  'upload_start',
+  'report_view',
+  'paywall_view',
+  'checkout_start',
+  'error',
+]);
+// props 白名单：仅允许产品维度，明确排除 job_id/user_id/token/filename/quote/content 等。
+const ALLOWED_PROPS = new Set([
+  'scenario',
+  'file_type',
+  'size_kb',
+  'mock',
+  'channel',
+  'result',
+  'error_code',
+  'step',
+  'variant',
+  'page',
+  'scene',
+  'from',
+]);
+const MAX_PROP_STR = 120;
+
+// 生成事件幂等 id（服务端用于短时间窗去重）。
+function eventId() {
+  try {
+    const bytes = new Uint8Array(12);
+    (globalThis.crypto || crypto).getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+// 仅发送 referrer 的源站，避免泄露来源页路径/查询串。
+function referrerOrigin() {
+  try {
+    if (typeof document === 'undefined' || !document.referrer) return '';
+    return new URL(document.referrer).origin.slice(0, 200);
+  } catch {
+    return '';
+  }
+}
+
+// 合并本地已记录 UTM 与当前页 URL 中的 UTM（仅允许三个标准键，截断长度）。
+function collectUtm() {
+  const fromUrl = {};
+  try {
+    const search = new URLSearchParams(location.search || '');
+    const hash = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+    for (const key of ['utm_source', 'utm_medium', 'utm_campaign']) {
+      const v = search.get(key) || hash.get(key);
+      if (v) fromUrl[key] = v.slice(0, MAX_PROP_STR);
+    }
+  } catch { /* ignore */ }
+  const stored = getUtm();
+  const utm = {};
+  for (const key of ['utm_source', 'utm_medium', 'utm_campaign']) {
+    const v = stored && stored[key] ? String(stored[key]).slice(0, MAX_PROP_STR) : fromUrl[key];
+    if (v) utm[key] = v;
+  }
+  return utm;
+}
+
+// 过滤 props：仅保留白名单字段与标量值，丢弃 job_id/user_id/长文本/嵌套对象。
+export function sanitizeProps(props = {}) {
+  const out = {};
+  if (!props || typeof props !== 'object') return out;
+  for (const key of Object.keys(props)) {
+    if (!ALLOWED_PROPS.has(key)) continue;
+    const val = props[key];
+    if (typeof val === 'boolean') out[key] = val;
+    else if (typeof val === 'number' && Number.isFinite(val)) out[key] = val;
+    else if (typeof val === 'string') out[key] = val.slice(0, MAX_PROP_STR);
+  }
+  return out;
+}
 
 export function track(event, props = {}) {
+  const name = EVENT_MAP[event] || event;
+  if (!ALLOWED_EVENTS.has(name)) return null;
+  const cleanProps = sanitizeProps(props);
+  // track_id 为随机 128bit 非机密任务关联键（非原始 job_id），仅白名单格式透传
+  const trackId = typeof props?.track_id === 'string' && /^[0-9a-f]{32}$/.test(props.track_id)
+    ? props.track_id
+    : '';
+  // 错误事件必须带可聚合的 step/error_code，避免前端出现空事件
+  if (name === 'error' && !cleanProps.step) cleanProps.step = 'unknown';
+
   const payload = {
-    name: event,
-    event,
-    source: 'web',
-    ts: new Date().toISOString(),
-    client_id: getClientId(),
-    path: location.pathname,
-    utm: getUtm(),
-    ...props,
+    name,
+    event_id: eventId(),
+    anon_id: getAnonId(),
+    session_id: getSessionId(),
+    page_path: String((typeof location !== 'undefined' && location.pathname) || '').slice(0, 200),
+    referrer: referrerOrigin(),
+    occurred_at: new Date().toISOString(),
+    utm: collectUtm(),
+    props: cleanProps,
   };
-  // 控制台打点，便于验收
-  console.info('[analytics]', payload);
+  if (trackId) payload.track_id = trackId;
+
+  // 本地仅保留最近 200 条调试记录（不含敏感字段）
   try {
     const raw = localStorage.getItem(LS.events);
     const list = raw ? JSON.parse(raw) : [];
@@ -24,17 +125,13 @@ export function track(event, props = {}) {
     }
   } catch { /* 忽略本地存储失败 */ }
 
-  const endpoint = cfg().ANALYTICS_ENDPOINT;
+  const endpoint = cfg().ANALYTICS_ENDPOINT || `${getApiBase()}/api/v1/events`;
   if (endpoint) {
-    // 可选后端打点：不阻塞主流程
+    // 匿名上报：不带 Authorization，带 track_id 的任务归属由服务端通过关联字段校验
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      // 登录用户需带 Bearer，/api/v1/events 带 job_id 时会校验任务归属；匿名任务保持无头可用
-      const token = getToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
       fetch(endpoint, {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         keepalive: true,
       }).catch(() => {});
@@ -43,11 +140,16 @@ export function track(event, props = {}) {
   return payload;
 }
 
-// 每次浏览器会话只记录一次 web_open，避免刷新刷量。
+// 前端错误事件：仅上报步骤与错误码，不包含错误原文/堆栈（可能含任务 ID）。
+export function trackError(step, errorCode, extra = {}) {
+  return track('error', { step, error_code: errorCode, ...extra });
+}
+
+// 每次浏览器会话只记录一次 visit，避免刷新刷量。
 export function trackWebOpenOnce() {
   try {
     if (sessionStorage.getItem('cg_web_open_logged') === '1') return;
     sessionStorage.setItem('cg_web_open_logged', '1');
   } catch { /* ignore */ }
-  track('web_open');
+  track('visit');
 }

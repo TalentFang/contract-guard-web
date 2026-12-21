@@ -2,7 +2,7 @@
 import { initSession, probeLocalStorage } from './session.js';
 import { mountChrome, el, showError, showStorageWarning, buildRiskCard, buildLockedCard } from './ui.js';
 import { getJob } from './api.js';
-import { track, trackWebOpenOnce } from './analytics.js';
+import { track, trackError, trackWebOpenOnce } from './analytics.js';
 import * as store from './store.js';
 import { applyJob, deleteJobAndLocal, errorKind, messageFor } from './restore.js';
 
@@ -130,13 +130,14 @@ function renderReport(report) {
   reportPanel.hidden = false;
   printBtn.hidden = false;
   deleteJobBtn.hidden = false;
+  const trackId = (report && report.track_id) || (store.getCurrentJob() || {}).track_id || '';
   if (!reportTracked) {
     reportTracked = true;
-    track('report', { job_id: jobId, unlocked });
+    track('report', { track_id: trackId, unlocked });
   }
   if (!unlocked && !paywallTracked) {
     paywallTracked = true;
-    track('paywall', { job_id: jobId });
+    track('paywall', { track_id: trackId });
   }
 }
 
@@ -144,6 +145,7 @@ function renderReport(report) {
 function showFailure(message, canRetry = false, kind = 'error') {
   settled = true;
   failureKind = kind;
+  trackError('report', String(kind || 'error').slice(0, 60));
   clearTimeout(timer);
   statusSpinner.hidden = true;
   statusCard.hidden = false;

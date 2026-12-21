@@ -2,7 +2,7 @@
 import { initSession, setToken, getToken, getUserId, isMock, probeLocalStorage } from './session.js';
 import { mountChrome, showError, showStorageWarning, el } from './ui.js';
 import { createJobFromFile, createPairCode } from './api.js';
-import { track, trackWebOpenOnce } from './analytics.js';
+import { track, trackError, trackWebOpenOnce } from './analytics.js';
 import * as store from './store.js';
 import { deleteJobAndLocal, syncHistory, statusInfo } from './restore.js';
 
@@ -117,6 +117,7 @@ submitBtn.addEventListener('click', async () => {
     const now = Date.now();
     const record = {
       id: String(jobId),
+      track_id: typeof res.track_id === 'string' ? res.track_id : '',
       filename: file.name || '',
       status: 'queued',
       owner: getUserId(),
@@ -129,7 +130,7 @@ submitBtn.addEventListener('click', async () => {
     store.setCurrentJob(record);
     showStorageWarning(storageWarning);
     track('upload', {
-      job_id: jobId,
+      track_id: record.track_id,
       file_type: file.type || 'unknown',
       size_kb: Math.round(file.size / 1024),
     });
@@ -142,6 +143,7 @@ submitBtn.addEventListener('click', async () => {
     }
     location.assign(target.pathname);
   } catch (err) {
+    trackError('upload', err && err.status ? `http_${err.status}` : 'upload_failed');
     showError(uploadError, err.message || '上传失败，请重试');
     uploadStatus.textContent = '';
     submitBtn.textContent = originalLabel;

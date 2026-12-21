@@ -20,6 +20,7 @@ function makeStorage() {
   };
 }
 globalThis.localStorage = makeStorage();
+globalThis.sessionStorage = makeStorage();
 globalThis.window = {
   CG_CONFIG: {
     API_BASE: 'http://localhost:8000',
@@ -542,12 +543,11 @@ await test('静态检查：合规文案与关键恢复/历史 DOM 入口齐全',
   assert.match(reportJs, /showStorageWarning/);
 });
 
-await test('埋点上报：登录用户携带 Authorization Bearer，匿名任务不带鉴权头', async () => {
+await test('埋点上报：匿名 payload 不含 job_id/user_id 与 Authorization，仅白名单 props', async () => {
   resetEnv();
   const cfg = globalThis.window.CG_CONFIG;
   const saved = { ...cfg };
   const savedFetch = globalThis.fetch;
-  const savedInfo = console.info;
   const requests = [];
   try {
     cfg.ANALYTICS_ENDPOINT = 'https://events.example.test/collect';
@@ -555,27 +555,105 @@ await test('埋点上报：登录用户携带 Authorization Bearer，匿名任�
       requests.push({ url, opts });
       return { ok: true };
     };
-    console.info = () => {};
-
     session.setToken('user-token-123', 'user-1');
-    analytics.track('paywall_click', { job_id: 'job-owned' });
+    const payload = analytics.track('upload_start', {
+      track_id: 'a'.repeat(32),
+      job_id: 'job-secret',
+      user_id: 'user-secret',
+      filename: 'contract.pdf',
+      file_type: 'application/pdf',
+      size_kb: 12,
+      nested: { a: 1 },
+    });
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url, 'https://events.example.test/collect');
-    assert.equal(requests[0].opts.headers.Authorization, 'Bearer user-token-123');
+    assert.equal('Authorization' in requests[0].opts.headers, false, '匿名上报不应带 Authorization');
     const body = JSON.parse(requests[0].opts.body);
-    assert.equal(body.name, 'paywall_click');
-    assert.equal(body.job_id, 'job-owned');
-
-    session.clearToken();
-    analytics.track('paywall_click', { job_id: 'job-anon' });
-    assert.equal(requests.length, 2);
-    assert.equal('Authorization' in requests[1].opts.headers, false, '匿名上报不应带 Authorization');
-    assert.equal(JSON.parse(requests[1].opts.body).job_id, 'job-anon');
+    assert.equal(body.name, 'upload_start');
+    assert.match(body.anon_id, /^anon_[0-9a-f]{32}$/);
+    assert.match(body.session_id, /^sess_[0-9a-f]{24}$/);
+    assert.match(body.event_id, /^[0-9a-f]{24}$/);
+    assert.equal(body.track_id, 'a'.repeat(32));
+    assert.equal(body.props.file_type, 'application/pdf');
+    assert.equal(body.props.size_kb, 12);
+    assert.equal('job_id' in body, false);
+    assert.equal('job_id' in body.props, false);
+    assert.equal('user_id' in body.props, false);
+    assert.equal('filename' in body.props, false);
+    assert.equal('nested' in body.props, false);
+    assert.equal(JSON.stringify(body).includes('user-token-123'), false);
+    assert.equal(payload.name, 'upload_start');
+    // 本地调试记录同样不含 job_id/user_id
+    const stored = JSON.parse(localStorage.getItem('cg_events'));
+    const last = stored[stored.length - 1];
+    assert.equal('job_id' in last, false);
+    assert.equal('user_id' in last, false);
   } finally {
     globalThis.fetch = savedFetch;
-    console.info = savedInfo;
+    session.clearToken();
     Object.assign(cfg, saved);
   }
+});
+
+await test('事件白名单与旧事件映射：未知/服务端权威事件不上报', async () => {
+  resetEnv();
+  const cfg = globalThis.window.CG_CONFIG;
+  const saved = { ...cfg };
+  const savedFetch = globalThis.fetch;
+  const requests = [];
+  try {
+    cfg.ANALYTICS_ENDPOINT = 'https://events.example.test/collect';
+    globalThis.fetch = async (url, opts) => { requests.push(JSON.parse(opts.body)); return { ok: true }; };
+    assert.equal(analytics.track('paywall_click', { job_id: 'x' }), null);
+    assert.equal(analytics.track('upload_success', {}), null);
+    assert.equal(analytics.track('report_done', {}), null);
+    assert.equal(analytics.track('unlock', {}), null);
+    assert.equal(requests.length, 0);
+    analytics.track('upload', { file_type: 'image/png' });
+    analytics.track('report', { unlocked: true });
+    analytics.track('paywall', {});
+    analytics.track('pay', { mock: false });
+    analytics.track('web_open', {});
+    analytics.trackError('upload', 'http_500');
+    assert.deepEqual(requests.map((r) => r.name), [
+      'upload_start', 'report_view', 'paywall_view', 'checkout_start', 'visit', 'error',
+    ]);
+    const err = requests.find((r) => r.name === 'error');
+    assert.equal(err.props.step, 'upload');
+    assert.equal(err.props.error_code, 'http_500');
+  } finally {
+    globalThis.fetch = savedFetch;
+    Object.assign(cfg, saved);
+  }
+});
+
+await test('anon_id：本地随机 128bit，同一周期稳定，180 天后轮换', async () => {
+  resetEnv();
+  const now = Date.now();
+  const first = session.getAnonId(now);
+  assert.match(first, /^anon_[0-9a-f]{32}$/);
+  assert.equal(session.getAnonId(now + 1000), first);
+  assert.equal(session.getAnonId(now + 179 * 86400000), first);
+  const stored = JSON.parse(localStorage.getItem('cg_anon_id_v1'));
+  assert.equal(stored.id, first);
+  const rotated = session.getAnonId(now + 181 * 86400000);
+  assert.match(rotated, /^anon_[0-9a-f]{32}$/);
+  assert.notEqual(rotated, first);
+  // 损坏/被篡改的 id 会重新生成
+  localStorage.setItem('cg_anon_id_v1', JSON.stringify({ id: 'user-1', rotatedAt: now }));
+  assert.notEqual(session.getAnonId(now), 'user-1');
+});
+
+await test('隐私披露：匿名统计口径、180 天轮换与 owner 占位明确不伪造', async () => {
+  const html = fs.readFileSync(path.join(WEB_ROOT, 'privacy.html'), 'utf8');
+  assert.match(html, /anon_id/);
+  assert.match(html, /180 天/);
+  assert.match(html, /\[待 owner 填写：运营主体名称\]/);
+  assert.match(html, /\[待 owner 填写：联系邮箱或隐私请求渠道\]/);
+  assert.match(html, /upload_start/);
+  assert.match(html, /report_view/);
+  // 隐私页不应伪造具体邮箱/主体
+  assert.doesNotMatch(html, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
 });
 
 console.log(`\nWeb 测试结果：${passed} 通过，${failed} 失败`);
