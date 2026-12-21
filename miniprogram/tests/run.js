@@ -116,6 +116,18 @@ test('randomHex 使用密码学安全随机源且输出长度正确', () => {
   assert.notStrictEqual(a, b);
   const src = fs.readFileSync(require.resolve('../utils/tracker.js'), 'utf8');
   assert.ok(src.includes('getRandomValues'), '优先使用 getRandomValues 安全随机源');
+  assert.ok(src.includes('拒绝生成匿名标识'), '无安全随机源时必须 fail-closed');
+  assert.ok(!/Math\.random\(\)/.test(src), '不得回退 Math.random 生成 ID');
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  const savedWx = globalThis.wx;
+  try {
+    Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true, writable: true });
+    globalThis.wx = undefined;
+    assert.throws(() => tracker.randomHex(16), /安全随机源/);
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', desc);
+    globalThis.wx = savedWx;
+  }
 });
 
 test('extractSource 提取 scene / UTM 参数', () => {

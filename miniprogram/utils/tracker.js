@@ -117,8 +117,7 @@ function bytesToHex(bytes) {
 }
 
 function randomHex(byteLen) {
-  const need = byteLen * 2;
-  // 优先使用密码学安全随机源（支持的环境）；不可用时退化为多熵源混合，避免单一 Math.random。
+  // 只使用密码学安全随机源（CSPRNG）；不可用时 fail-closed 抛错，不退化到 Math.random/LCG。
   try {
     const c = (typeof crypto !== 'undefined' && crypto && typeof crypto.getRandomValues === 'function') ? crypto
       : (typeof wx !== 'undefined' && wx && wx.crypto && typeof wx.crypto.getRandomValues === 'function') ? wx.crypto
@@ -135,15 +134,8 @@ function randomHex(byteLen) {
         if (arr.length >= byteLen) return bytesToHex(arr.slice(0, byteLen));
       }
     }
-  } catch (e) { /* fallback */ }
-  let out = '';
-  let seed = (Date.now() ^ Math.floor((typeof performance !== 'undefined' && performance.now ? performance.now() : 0) * 1000)) >>> 0;
-  while (out.length < need) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const mixed = (Math.floor(Math.random() * 0x100000000) ^ seed) >>> 0;
-    out += mixed.toString(16).padStart(8, '0');
-  }
-  return out.slice(0, need);
+  } catch (e) { /* fall through to fail closed */ }
+  throw new Error('安全随机源不可用，拒绝生成匿名标识/事件 ID');
 }
 
 function getAnonId(now = Date.now()) {
@@ -237,7 +229,8 @@ function eventsEndpoint() {
 
 // 上报埋点：本地调试记录 + 统一协议 POST（trackUrl 缺省为 `${apiBase}/api/v1/events`）。
 function track(event, props) {
-  const payload = buildPayload(event, props);
+  let payload = null;
+  try { payload = buildPayload(event, props); } catch (e) { return null; }
   if (!payload) return null;
   const endpoint = eventsEndpoint();
   if (endpoint && typeof wx !== 'undefined' && wx.request) {
@@ -256,7 +249,8 @@ function track(event, props) {
 // 需要服务端 created_at 顺序（upload_start 先于建任务产生的 upload_success）时使用；
 // 等待请求完成或短超时后 resolve，失败静默。
 function trackAsync(event, props, options) {
-  const payload = buildPayload(event, props);
+  let payload = null;
+  try { payload = buildPayload(event, props); } catch (e) { return Promise.resolve(null); }
   if (!payload) return Promise.resolve(null);
   const endpoint = eventsEndpoint();
   if (!endpoint || typeof wx === 'undefined' || !wx.request) return Promise.resolve(payload);

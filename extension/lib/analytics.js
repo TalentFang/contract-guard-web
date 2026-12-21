@@ -152,7 +152,7 @@ async function collectUtm() {
   return out;
 }
 
-export async function track(name, props = {}) {
+async function buildPayload(name, props = {}) {
   const canonical = EVENT_MAP[name] || name;
   if (!ALLOWED_EVENTS.has(canonical)) return null;
   const cleanProps = sanitizeProps(props);
@@ -172,7 +172,6 @@ export async function track(name, props = {}) {
     props: cleanProps,
   };
   if (trackId) payload.track_id = trackId;
-  console.info('[analytics]', payload);
 
   // 本地仅保留最近 50 条调试记录（不含敏感字段）。
   try {
@@ -184,18 +183,57 @@ export async function track(name, props = {}) {
     console.warn('[analytics] save failed', err);
   }
 
+  return payload;
+}
+
+async function sendPayload(payload, { wait = false, timeoutMs = 1500 } = {}) {
   try {
     const settings = await getSettings();
     const endpoint = settings.apiBase ? `${settings.apiBase}/api/v1/events` : '';
-    if (endpoint && typeof fetch === 'function') {
-      fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        keepalive: true,
-      }).catch(() => {});
+    if (!endpoint || typeof fetch !== 'function') return;
+    const init = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    };
+    if (!wait) {
+      fetch(endpoint, init).catch(() => {});
+      return;
     }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let timer = null;
+    try {
+      await Promise.race([
+        fetch(endpoint, { ...init, signal: controller ? controller.signal : undefined }).catch(() => {}),
+        new Promise((resolve) => {
+          timer = setTimeout(() => {
+            if (controller) controller.abort();
+            resolve();
+          }, timeoutMs);
+        }),
+      ]);
+    } finally { if (timer) clearTimeout(timer); }
   } catch { /* 埋点失败不影响主流程 */ }
+}
+
+export async function track(name, props = {}) {
+  let payload = null;
+  try { payload = await buildPayload(name, props); } catch { return null; }
+  if (!payload) return null;
+  console.info('[analytics]', payload);
+  await sendPayload(payload, { wait: false });
+  return payload;
+}
+
+// 需要保证服务端 created_at 顺序（upload_start 先于上传产生的 upload_success）时使用：
+// 等待上报完成或短超时（默认 1.5s）后 resolve（失败静默不阻塞主流程）。
+export async function trackAsync(name, props = {}, { timeoutMs = 1500 } = {}) {
+  let payload = null;
+  try { payload = await buildPayload(name, props); } catch { return null; }
+  if (!payload) return null;
+  console.info('[analytics]', payload);
+  await sendPayload(payload, { wait: true, timeoutMs });
   return payload;
 }
 

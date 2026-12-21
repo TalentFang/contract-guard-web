@@ -2,7 +2,7 @@
 import { initSession, setToken, getToken, getUserId, isMock, probeLocalStorage } from './session.js';
 import { mountChrome, showError, showStorageWarning, el } from './ui.js';
 import { createJobFromFile, createPairCode } from './api.js';
-import { track, trackError, trackWebOpenOnce } from './analytics.js';
+import { track, trackAsync, trackError, trackWebOpenOnce } from './analytics.js';
 import * as store from './store.js';
 import { deleteJobAndLocal, syncHistory, statusInfo } from './restore.js';
 

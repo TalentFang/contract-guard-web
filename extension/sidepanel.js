@@ -7,7 +7,7 @@ import {
 import {
   pair, createJobFromText, getJob, redeemJob, deleteJob,
 } from './lib/api.js';
-import { track, trackVisitOnce } from './lib/analytics.js';
+import { track, trackAsync, trackVisitOnce } from './lib/analytics.js';
 
 const els = {
   jobChip: document.getElementById('jobChip'),
@@ -453,7 +453,7 @@ async function submitCurrentDoc() {
   state.busy = true;
   els.submitDocBtn.disabled = true;
   try {
-    await track('upload_start', { channel: 'extension-panel', mock: state.settings.mockMode });
+    await trackAsync('upload_start', { channel: 'extension-panel', mock: state.settings.mockMode });
     const res = await createJobFromText({ blocks: doc.blocks, filename: doc.filename || '合同' });
     await setCurrentJobId(res.job_id);
     state.jobId = res.job_id;

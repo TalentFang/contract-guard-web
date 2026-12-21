@@ -6,15 +6,15 @@
 - 请求体：`name`、`event_id`、`anon_id`、`session_id`、`page_path`、`referrer`、顶层 `utm_source/utm_medium/utm_campaign/utm_term/utm_content`、`occurred_at`、`props`、可选 `track_id`（32 hex 随机任务关联键，不是原始 job_id）。
 - 客户端白名单：`visit`、`upload_start`、`report_view`、`paywall_view`、`checkout_start`、`error`。旧事件名在本地映射：`web_open→visit`、`upload→upload_start`、`report→report_view`、`paywall→paywall_view`、`pay→checkout_start`。
 - 服务端权威事件：`upload_success`（创建任务成功）、`report_done`（报告完成）、`unlock`（兑换/mock 支付解锁）由后端写入并绑定任务 `anon_id`；客户端不得上报这些名称，也不得使用 `srv:` 前缀的 `event_id`。
-- 真实 Web 顺序：`visit`（会话首次）→ `upload_start`（创建任务请求前 `await trackAsync` 等待上报完成）→ 服务端 `upload_success/report_done` → `paywall_view` → 服务端 `unlock`。漏斗时间基准一律为服务端 `created_at`，客户端 `occurred_at` 仅参考不参与排序/日期/窗口计算。
+- 真实 Web 顺序：`visit`（会话首次）→ `upload_start`（`web/assets/upload.js` 实际导入并 `await trackAsync` 等待上报完成）→ 服务端 `upload_success/report_done` → `paywall_view` → 服务端 `unlock`。漏斗时间基准一律为服务端 `created_at`，客户端 `occurred_at` 仅参考不参与排序/日期/窗口计算；`tests/real-analytics-e2e.mjs` 通过 CDP 在真实 `/upload` 页设置文件并用真实鼠标点击“开始审查”按钮验证六步漏斗均为 1（不绕过 upload.js）。
 - 匿名标识：`anon_id = anon_<32hex>`，浏览器本地随机生成、无设备指纹，180 天轮换；`session_id = sess_<24hex>`，sessionStorage 会话级。任务相关 API 请求附带 `X-CG-Anon-Id` / `X-CG-Session-Id`，供服务端权威事件归因。
 - 隐私底线：事件请求不发送 `Authorization`；不存原始 `job_id`、`user_id`、IP、文件名、合同原文、token；`page_path` 去掉 query/hash，`referrer` 仅保留 `scheme://host`；`props` 仅白名单键；本地 `cg_events` 仅保留最近 50 条调试记录。
 
 ## 三端接入
 
 - Web：`web/assets/analytics.js`、`api.js`、`upload.js`、`report.js`、`checkout.js`、`session.js`。
-- 扩展：`extension/lib/analytics.js`（`chrome.storage.local` 保存匿名标识；sidePanel/reader/background 调用）。
-- 小程序：`miniprogram/utils/tracker.js`（`miniprogram/config.js` 的 `trackUrl` 可配置，默认 `http://localhost:8000/api/v1/events`；上传/报告/兑换页接入）。
+- 扩展：`extension/lib/analytics.js`（`chrome.storage.local` 保存匿名标识；提供 `track` fire-and-forget 与 `trackAsync` 等待/超时静默；sidepanel/reader 在创建任务前 `await trackAsync('upload_start')` 保证服务端时间顺序）。
+- 小程序：`miniprogram/utils/tracker.js`（`miniprogram/config.js` 的 `trackUrl` 可配置，默认 `http://localhost:8000/api/v1/events`；上传/报告/兑换页接入；`randomHex` 仅使用 CSPRNG，无安全随机源时 fail-closed 抛错，不回退 `Math.random`）。
 
 ## 测试命令
 
@@ -27,6 +27,6 @@ node --test web/tests/server-runtime.test.mjs   # 静态服务运行时配置测
 
 ## 隐私披露与待 owner 项
 
-- 小样本抑制（隐私优先口径，与 m2-tech-plan 旧“总量/整体仍可见”不同）：任一桶/日 cohort 落在 `(0,K)` 时，整体总计与整体漏斗置空，且**不返回任何被抑制小样本的精确人数**（无 `suppressed_visit_users`/`suppressed_users`/被抑制 `raw_visit_users`），仅返回 `suppressed_cells` 元信息与 `suppressed:true`。
+- 小样本抑制（隐私优先口径，与 m2-tech-plan 旧“总量/整体仍可见”不同）：任一桶/日 cohort 落在 `(0,K)` 时，整体总计与整体漏斗置空，且**不返回任何被抑制小样本的精确人数**（无 `suppressed_visit_users`/`suppressed_users`/被抑制 `raw_visit_users`），仅返回 `suppressed_cells` 元信息与 `suppressed:true`。后端 summary 返回全部 UTM 桶（不做 top10 截断），并对全部维度小样本桶及跨维度差集 `(0,K)` 做联合抑制，防止通过总计减可见分桶反推尾部小样本。
 - `web/privacy.html` 已说明匿名统计范围、180 天轮换、K=5 小样本抑制与任务删除/过期清除 `job_ref`。
 - 运营主体名称、联系方式/隐私请求渠道仍为明确占位：`[待 owner 填写：运营主体名称]`、`[待 owner 填写：联系邮箱或隐私请求渠道]`，上线前必须由 owner/法务填写，不得伪造。

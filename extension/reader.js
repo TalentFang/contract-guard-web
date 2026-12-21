@@ -6,7 +6,7 @@ import {
 } from './lib/config.js';
 import { createJobFromText } from './lib/api.js';
 import { findNormalized } from './lib/normalize.js';
-import { track, trackVisitOnce } from './lib/analytics.js';
+import { track, trackAsync, trackVisitOnce } from './lib/analytics.js';
 
 // pdf.js 本地资源（全部打包在扩展内，无 CDN / 远程代码）。
 pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL('vendor/pdfjs/pdf.worker.min.mjs');
@@ -230,7 +230,7 @@ async function submitReview() {
   const settings = await getSettings();
   els.resubmitBtn.disabled = true;
   try {
-    await track('upload_start', { channel: 'extension-reader', mock: settings.mockMode });
+    await trackAsync('upload_start', { channel: 'extension-reader', mock: settings.mockMode });
     const payload = { blocks: state.blocks, filename: state.filename };
     const res = await createJobFromText(payload);
     state.currentJobId = res.job_id;

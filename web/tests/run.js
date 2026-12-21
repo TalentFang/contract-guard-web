@@ -678,6 +678,9 @@ await test('P0 回归：任务 API 携带 X-CG 匿名/会话头，upload_start �
     assert.match(sess, /^sess_[0-9a-f]{24}$/);
     // 静态检查真实上传页顺序：先 await 上报 upload_start，再调用 createJobFromFile
     const uploadSrc = fs.readFileSync(path.join(WEB_ROOT, 'assets', 'upload.js'), 'utf8');
+    const analyticsImport = uploadSrc.split('\n').find((l) => l.includes("from './analytics.js'"));
+    assert.ok(analyticsImport, 'upload.js 必须从 analytics.js 导入埋点函数');
+    assert.match(analyticsImport, /\btrackAsync\b/, 'upload.js 必须实际导入 trackAsync，否则运行时报错且核心漏斗断链');
     const trackIdx = uploadSrc.indexOf("await trackAsync('upload_start'");
     const createIdx = uploadSrc.indexOf('createJobFromFile(file)');
     assert.ok(trackIdx >= 0 && createIdx > trackIdx, 'upload_start 必须在创建任务之前上报并等待完成');
