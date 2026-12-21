@@ -685,6 +685,10 @@ await test('P0 回归：任务 API 携带 X-CG 匿名/会话头，upload_start �
     const createIdx = uploadSrc.indexOf('createJobFromFile(file)');
     assert.ok(trackIdx >= 0 && createIdx > trackIdx, 'upload_start 必须在创建任务之前上报并等待完成');
     assert.equal(uploadSrc.includes("track('upload',"), false, '不应在上传成功后重复上报 upload_start');
+    for (const rel of ['session.js', 'analytics.js']) {
+      const src = fs.readFileSync(path.join(WEB_ROOT, 'assets', rel), 'utf8');
+      assert.doesNotMatch(src, /Math\.random\s*\(/, `${rel} 不得使用 Math.random 兜底`);
+    }
   } finally {
     globalThis.fetch = savedFetch;
     session.clearToken();

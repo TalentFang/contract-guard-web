@@ -1,6 +1,6 @@
 // 匿名埋点：仅发送白名单事件与受限 props；不发送原始 job_id、user_id、合同文本、IP、文件名或联系人信息。
 // anon_id 本地随机生成并 180 天轮换；每次页面会话生成独立 session_id。
-import { LS, cfg, getApiBase, getUtm, getAnonId, getSessionId } from './session.js';
+import { LS, cfg, getApiBase, getUtm, getAnonId, getSessionId, randomHex } from './session.js';
 
 // 旧事件名到 M2 统一协议的映射（仅允许白名单事件）。
 const EVENT_MAP = {
@@ -38,13 +38,8 @@ const MAX_PROP_STR = 120;
 
 // 生成事件幂等 id（服务端用于短时间窗去重）。
 function eventId() {
-  try {
-    const bytes = new Uint8Array(12);
-    (globalThis.crypto || crypto).getRandomValues(bytes);
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  } catch {
-    return `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-  }
+  // 与 session.randomHex 一致：CSPRNG fail-closed，不使用 Math.random 兜底。
+  return randomHex(12);
 }
 
 // 仅发送 referrer 的源站，避免泄露来源页路径/查询串。

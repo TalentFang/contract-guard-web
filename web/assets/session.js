@@ -61,7 +61,9 @@ function safeSet(key, val) {
 export function getClientId() {
   let id = safeGet(LS.clientId);
   if (!id) {
-    id = (crypto.randomUUID ? crypto.randomUUID() : `c_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
+    id = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
+      ? globalThis.crypto.randomUUID()
+      : `c_${randomHex(16)}`;
     safeSet(LS.clientId, id);
   }
   return id;
@@ -187,17 +189,18 @@ const ANON_ROTATE_MS = ANON_ROTATE_DAYS * 24 * 60 * 60 * 1000;
 const ANON_RE = /^anon_[0-9a-f]{32}$/;
 const SESSION_RE = /^sess_[0-9a-f]{24}$/;
 
-function randomHex(byteLen) {
+export function randomHex(byteLen) {
+  // 只使用密码学安全随机源（CSPRNG）；不可用时 fail-closed 抛错，不退化到 Math.random。
   try {
-    const c = globalThis.crypto || crypto;
-    const buf = new Uint8Array(byteLen);
-    c.getRandomValues(buf);
-    return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
-  } catch {
-    let out = '';
-    while (out.length < byteLen * 2) out += Math.floor(Math.random() * 16).toString(16);
-    return out.slice(0, byteLen * 2);
-  }
+    const c = (typeof globalThis !== 'undefined' && globalThis.crypto
+      && typeof globalThis.crypto.getRandomValues === 'function') ? globalThis.crypto : null;
+    if (c) {
+      const buf = new Uint8Array(byteLen);
+      c.getRandomValues(buf);
+      return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) { /* fall through to fail closed */ }
+  throw new Error('安全随机源不可用，拒绝生成匿名标识/事件 ID');
 }
 
 export function getAnonId(now = Date.now()) {

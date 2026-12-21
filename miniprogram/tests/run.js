@@ -446,6 +446,8 @@ console.log('\n[poll.js]');
     assert.match(redeemWxml, /wx:if="\{\{customerWechat\}\}"/);
     assert.match(reportWxml, /wx:if="\{\{customerWechat\}\}"/);
     assert.match(privacyWxml, /wx:if="\{\{customerWechat\}\}"/);
+    assert.match(privacyWxml, /\[待 owner 填写：运营主体名称\]/);
+    assert.match(privacyWxml, /\[待 owner 填写：联系邮箱或隐私请求渠道\]/);
     assert.match(privacyWxml, /第三方大语言模型/);
     const redeemJs = fs.readFileSync(path.join(root, 'pages/redeem/redeem.js'), 'utf8');
     assert.match(redeemJs, /if \(!config\.customerWechat\)/);

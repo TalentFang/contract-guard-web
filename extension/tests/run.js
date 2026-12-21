@@ -164,6 +164,8 @@ console.log(JSON.stringify({ beforeRelease, afterRelease, timeoutOk, fireAndForg
       env: { ...process.env, EXT_DIR: dir },
     });
     assert.equal(res.status, 0, res.stderr);
+    const analyticsSrc = fs.readFileSync(path.join(EXT_ROOT, 'lib', 'analytics.js'), 'utf8');
+    assert.doesNotMatch(analyticsSrc, /Math\.random\s*\(/, 'randomHex 不得回退 Math.random');
     const out = JSON.parse(res.stdout.trim());
     assert.equal(out.beforeRelease, true, 'trackAsync 未收到响应前必须保持 pending ' + res.stderr + ' OUT=' + JSON.stringify(out));
     assert.equal(out.afterRelease, true, 'trackAsync 应在响应后 resolve 且 POST 到 /api/v1/events');

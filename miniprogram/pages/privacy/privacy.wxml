@@ -41,6 +41,8 @@
 
   <view class="card">
     <view class="section-title">七、联系我们</view>
+    <view class="p">运营主体：[待 owner 填写：运营主体名称]</view>
+    <view class="p">联系方式：[待 owner 填写：联系邮箱或隐私请求渠道]</view>
     <view wx:if="{{customerWechat}}" class="p">客服微信：<text class="wechat" bindtap="copyContact">{{customerWechat}}</text>（点击复制）</view>
     <view wx:else class="p">如对本隐私政策或数据处理有疑问，请通过你获取本服务的渠道联系我们。</view>
   </view>
