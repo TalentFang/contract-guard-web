@@ -26,7 +26,7 @@ session.clearToken();
 
 console.log('1) 配对码换取 token');
 const pair = await api.createPairCode();
-assert(pair && /^[A-F0-9]{8}$/.test(pair.code || ''), `配对码格式正确 (${pair.code})`);
+assert(pair && /^[A-F0-9]{32}$/.test(pair.code || ''), `配对码格式正确 (${pair.code})`);
 session.setToken(pair.token, pair.user_id);
 assert(session.getToken() === pair.token, 'token 存入现有 cg_token key');
 

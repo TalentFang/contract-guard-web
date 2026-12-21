@@ -42,6 +42,7 @@ const session = await import('../assets/session.js');
 const store = await import('../assets/store.js');
 const restore = await import('../assets/restore.js');
 const api = await import('../assets/api.js');
+const analytics = await import('../assets/analytics.js');
 
 let passed = 0;
 let failed = 0;
@@ -539,6 +540,42 @@ await test('静态检查：合规文案与关键恢复/历史 DOM 入口齐全',
   assert.match(reportJs, /deleteJobBtn\.textContent = '移除本地记录'/);
   assert.match(reportJs, /localOnly:\s*true/);
   assert.match(reportJs, /showStorageWarning/);
+});
+
+await test('埋点上报：登录用户携带 Authorization Bearer，匿名任务不带鉴权头', async () => {
+  resetEnv();
+  const cfg = globalThis.window.CG_CONFIG;
+  const saved = { ...cfg };
+  const savedFetch = globalThis.fetch;
+  const savedInfo = console.info;
+  const requests = [];
+  try {
+    cfg.ANALYTICS_ENDPOINT = 'https://events.example.test/collect';
+    globalThis.fetch = async (url, opts) => {
+      requests.push({ url, opts });
+      return { ok: true };
+    };
+    console.info = () => {};
+
+    session.setToken('user-token-123', 'user-1');
+    analytics.track('paywall_click', { job_id: 'job-owned' });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, 'https://events.example.test/collect');
+    assert.equal(requests[0].opts.headers.Authorization, 'Bearer user-token-123');
+    const body = JSON.parse(requests[0].opts.body);
+    assert.equal(body.name, 'paywall_click');
+    assert.equal(body.job_id, 'job-owned');
+
+    session.clearToken();
+    analytics.track('paywall_click', { job_id: 'job-anon' });
+    assert.equal(requests.length, 2);
+    assert.equal('Authorization' in requests[1].opts.headers, false, '匿名上报不应带 Authorization');
+    assert.equal(JSON.parse(requests[1].opts.body).job_id, 'job-anon');
+  } finally {
+    globalThis.fetch = savedFetch;
+    console.info = savedInfo;
+    Object.assign(cfg, saved);
+  }
 });
 
 console.log(`\nWeb 测试结果：${passed} 通过，${failed} 失败`);

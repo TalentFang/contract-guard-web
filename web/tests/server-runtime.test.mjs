@@ -308,6 +308,28 @@ await test('PAYMENT_QR_URL 指向保留路径（config.js/healthz/占位图/页�
   }
 });
 
+await test('PAYMENT_QR_URL 含百分号编码/点段穿越：config.js 回退占位图，不泄露/不死链', async () => {
+  for (const badUrl of [
+    '/assets/%2e%2e/server.mjs',
+    '/assets/%2e%2e/payment-qr.jpg',
+    '/assets/../server.mjs',
+    '/assets/%2fserver.mjs',
+  ]) {
+    const srv = await startServer({
+      PAYMENT_QR_URL: badUrl,
+      PAYMENT_QR_FILE: privateQrFile,
+    });
+    try {
+      const cfg = parseConfigScript((await request(srv.port, '/assets/config.js')).text);
+      assert.equal(cfg.PAYMENT_QR_URL, '/assets/payment-qr.svg', `${badUrl} 应回退占位图`);
+      const badRes = await request(srv.port, badUrl);
+      assert.equal(badRes.status, 400, `${badUrl} 访问应被拒绝`);
+    } finally {
+      await srv.stop();
+    }
+  }
+});
+
 await test('自定义 PAYMENT_QR_URL + 配置文件：仅该精确路径返回文件，原仓库路径仍 404', async () => {
   const srv = await startServer({
     PAYMENT_QR_URL: '/assets/custom-qr.jpg',
@@ -353,24 +375,27 @@ await test('静态安全：server.mjs/package.json/隐藏文件/穿越/静态 co
       '/assets/payment-qr.jpg',
       '/.env',
       '/.git/config',
-      '/assets/../server.mjs',
-      '/assets/%2e%2e/server.mjs',
-      '/..%2fserver.mjs',
     ];
     for (const urlPath of blocked) {
       const res = await request(srv.port, urlPath);
       assert.equal(res.status, 404, `${urlPath} 应 404，实际 ${res.status}`);
     }
-    // 各种点段等价路径只能命中动态 config.js，绝不能返回仓库静态 config.js
-    for (const configPath of ['/assets/config.js', '/assets/%2e/config.js', '/assets/%63onfig.js']) {
-      const res = await request(srv.port, configPath);
-      assert.equal(res.status, 200, `${configPath} 应返回动态配置`);
-      assert.ok(res.text.includes('https://runtime-only.example'), `${configPath} 应为运行时配置`);
-      assert.equal(res.text.includes('http://localhost:8000'), false);
+    // 百分号编码/点段/反斜杠路径一律 400 拒绝（不进入静态文件解析）
+    for (const badPath of [
+      '/assets/../server.mjs',
+      '/assets/%2e%2e/server.mjs',
+      '/..%2fserver.mjs',
+      '/assets/%2e/config.js',
+      '/assets/%63onfig.js',
+      '/assets\\server.mjs',
+      '/%2e%2e/server.mjs',
+    ]) {
+      const res = await request(srv.port, badPath);
+      assert.equal(res.status, 400, `${badPath} 应 400，实际 ${res.status}`);
     }
     const cfgRes = await request(srv.port, '/assets/config.js');
     assert.equal(cfgRes.status, 200);
-    assert.ok(cfgRes.text.includes('https://runtime-only.example'));
+    assert.ok(cfgRes.text.includes('https://runtime-only.example'), '应返回动态配置');
     assert.equal(cfgRes.text.includes('http://localhost:8000'), false);
   } finally {
     await srv.stop();

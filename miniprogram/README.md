@@ -106,5 +106,5 @@ API_BASE=http://127.0.0.1:8137 node miniprogram/tests/real_server.js a.pdf b.pdf
    - 追加请求若仍遇 409，则继续轮询到 `done/failed` 后按指数退避重试（`config.js` 可调 `appendPollIntervalMs`、`appendMaxAttempts`、`appendBackoffBaseMs`、`appendBackoffMaxMs`）；超过重试上限抛出带 `statusCode=409` 与 `jobId` 的错误；
    - 全部文件合并完成后再次轮询直到 `done/failed` 才返回：`done` 返回 `{job_id, status:'done', job}`；`failed` 返回 `{job_id, status:'failed', error, job}`；轮询超时抛出 `code='POLL_TIMEOUT'` 且带 `jobId`，上传页会用该 id 允许继续到报告页查看。
 3. **未解锁报告字段**：前端按「`locked:true` 的条目隐藏，且最多只展示 1 条完整内容」做双重限制；即便后端未标 `locked` 也只展示 1 条。锁定条目的 `title` 建议留空或返回可展示的规则名，前端占位统一显示「锁定内容 #n」。
-4. **登录/环境**：`wx.login` 在游客 appid 下会失败，`config.allowDevLoginFallback` 默认开启时会用 `dev_<时间戳>` 作为 code 调 `/api/v1/auth/wx-login`（依赖后端 dev 回落接受任意非空 code）；生产环境应替换真实 AppID 并关闭该兜底。
+4. **登录/环境**：`wx.login` 在游客 appid 下会失败，`config.allowDevLoginFallback` 默认关闭（`false`）；本地开发需要时请在 `config.override.js` 显式设为 `true`，此时会用 `dev_<时间戳>` 作为 code 调 `/api/v1/auth/wx-login`（依赖后端 `DEV_AUTH_ENABLED=true` 的 dev 回落接受任意非空 code）。生产环境不要开启该兜底，应替换真实 AppID 并在 `config.override.js` 配置生产 API 域名。
 5. **未实现（超出 MVP）**：`GET /api/v1/jobs/{id}/export` 导出、历史报告列表、微信支付、web-view 外链隐私政策（当前为小程序内置页）、真实收款码图片（以客服微信 + 文案引导替代）。

@@ -59,7 +59,7 @@ function parseBool(value) {
 // 仅接受站内相对路径（/ 开头、无协议/查询/穿越），避免把环境变量当成任意文件映射
 function isSafeRelativeUrl(value) {
   if (!value || !value.startsWith('/') || value.startsWith('//')) return false;
-  if (/[\\?#\0]/.test(value)) return false;
+  if (value.includes('%') || /[\\?#\0]/.test(value)) return false;
   if (value.split('/').some((seg) => seg === '..' || seg === '.')) return false;
   return true;
 }
@@ -149,9 +149,21 @@ const server = http.createServer((req, res) => {
     res.end('Bad Request');
     return;
   }
+  // 拒绝百分号编码、反斜杠与点段路径（. / ..）：只接受规范化后的明文路径
+  const rawPath = req.url.split(/[?#]/, 1)[0];
+  if (
+    rawPath.includes('%') ||
+    rawPath.includes('\\') ||
+    rawPath.includes('\0') ||
+    rawPath.split('/').some((seg) => seg === '.' || seg === '..')
+  ) {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
   let pathname;
   try {
-    pathname = decodeURIComponent(new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname);
+    pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
   } catch {
     res.writeHead(400);
     res.end('Bad Request');
