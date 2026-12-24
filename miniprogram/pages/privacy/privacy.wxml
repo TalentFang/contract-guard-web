@@ -23,14 +23,17 @@
   </view>
 
   <view class="card">
-    <view class="section-title">四、存储与删除</view>
+    <view class="section-title">四、存储、云端传输与删除</view>
     <view class="p">报告页提供「一键删除」按钮，调用删除接口后，本次上传的文件与审查结果将从服务端清除且无法恢复。你也可以通过客服微信联系我们协助删除。</view>
+    <view class="p">云端链路：公网请求先经云端 Nginx 做 TLS 终止与传输转发，再经 Tailscale 加密隧道转到我们控制的本地服务处理；云端不保存合同正文、报告数据库、收款码或模型密钥。</view>
+    <view class="p">访问日志仅记录最少必要信息（不含请求体、Cookie、token、合同内容），保留 14 天后轮转清理；本地代理 14 天轮转配置将在正式上线前启用并验证。</view>
+    <view class="p">按上线方案，正式开放真实收费前将启用每日加密异地备份（不含模型密钥、收款码等敏感配置）并完成恢复演练；当前尚未启用自动异地备份，此项为上线前置。</view>
   </view>
 
   <view class="card">
     <view class="section-title">五、第三方服务与 AI 模型处理</view>
     <view class="p">登录使用微信开放能力；文件解析与审查由我们的后端服务完成。</view>
-    <view class="p">为生成风险提示报告，你上传的合同文本（经解析/OCR 提取后）会发送给后端配置的第三方大语言模型（LLM）服务商用于本次审查推理。我们不会向其他第三方提供你的文件内容，法律法规另有要求的除外。</view>
+    <view class="p">为生成风险提示报告，你上传的合同文本（经解析/OCR 提取后）会发送给后端配置的第三方大语言模型（LLM）服务商（当前部署配置为 opencode-go / DeepSeek 模型服务）用于本次审查推理。不发送支付账户信息、收款码、登录 token、浏览记录等与审查无关的信息；建议上传前遮挡合同中的敏感个人信息。我们不会向其他第三方提供你的文件内容，法律法规另有要求的除外。</view>
   </view>
 
   <view class="card">
@@ -40,9 +43,14 @@
   </view>
 
   <view class="card">
-    <view class="section-title">七、联系我们</view>
-    <view class="p">运营主体：[待 owner 填写：运营主体名称]</view>
-    <view class="p">联系方式：[待 owner 填写：联系邮箱或隐私请求渠道]</view>
+    <view class="section-title">七、虚拟服务与退款</view>
+    <view class="p">本服务为虚拟数字服务，仅已解锁的完整报告数字内容不支持退款；购买前请确认需求。如因我方原因未能交付解锁权益，请通过 904475094@qq.com 联系处理。</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">八、联系我们</view>
+    <view class="p">运营主体：硅基小馆</view>
+    <view class="p">联系方式：904475094@qq.com</view>
     <view wx:if="{{customerWechat}}" class="p">客服微信：<text class="wechat" bindtap="copyContact">{{customerWechat}}</text>（点击复制）</view>
     <view wx:else class="p">如对本隐私政策或数据处理有疑问，请通过你获取本服务的渠道联系我们。</view>
   </view>

@@ -1,5 +1,5 @@
 // 报告页逻辑：恢复缓存/轮询任务状态、渲染完整/锁定报告、打印与删除记录。
-import { initSession, probeLocalStorage } from './session.js';
+import { initSession, probeLocalStorage, cfg } from './session.js';
 import { mountChrome, el, showError, showStorageWarning, buildRiskCard, buildLockedCard } from './ui.js';
 import { getJob } from './api.js';
 import { track, trackError, trackWebOpenOnce } from './analytics.js';
@@ -30,6 +30,10 @@ const reportJobId = document.getElementById('reportJobId');
 const printBtn = document.getElementById('printBtn');
 const deleteJobBtn = document.getElementById('deleteJobBtn');
 const storageWarning = document.getElementById('storageWarning');
+const launchPrice = document.getElementById('launchPrice');
+if (launchPrice) {
+  launchPrice.textContent = String(cfg().LAUNCH_PRICE_CNY || '9.9');
+}
 
 // 从 /report/{id} 解析任务 ID。
 let jobId = '';

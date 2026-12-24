@@ -26,6 +26,7 @@ globalThis.window = {
     API_BASE: 'http://localhost:8000',
     PAYMENT_QR_URL: '',
     ANALYTICS_ENDPOINT: '',
+    LAUNCH_PRICE_CNY: '9.9',
     MOCK_DEFAULT: false,
   },
 };
@@ -497,12 +498,62 @@ await test('P0-2/P0-1：配置支持生产同源/运行时注入并保留本地�
   const config = fs.readFileSync(path.join(WEB_ROOT, 'assets/config.js'), 'utf8');
   assert.match(config, /API_BASE:\s*''/);
   assert.match(config, /PAYMENT_QR_URL:\s*''/);
+  assert.match(config, /LAUNCH_PRICE_CNY:\s*'9\.9'/);
   assert.doesNotMatch(config, /payment-qr\.jpg/);
+  // 配置层价格规范化：09.9/9.90 规范化为 9.9，非法值回退 9.9
+  const vm = await import('node:vm');
+  for (const [inputPrice, expectedPrice] of [[' 09.90 ', '9.9'], ['9.90', '9.9'], ['12.50', '12.5'], ['9.999', '9.9'], ['abc', '9.9'], ['0', '9.9']]) {
+    const ctx = { window: { CG_CONFIG: { LAUNCH_PRICE_CNY: inputPrice } } };
+    vm.runInNewContext(config, ctx);
+    assert.equal(ctx.window.CG_CONFIG.LAUNCH_PRICE_CNY, expectedPrice, `config.js LAUNCH_PRICE_CNY=${JSON.stringify(inputPrice)} 应规范化为 ${expectedPrice}`);
+  }
   assert.equal(fs.existsSync(path.join(WEB_ROOT, 'assets/payment-qr.svg')), true, '占位图应保留供回退');
   const checkoutJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/checkout.js'), 'utf8');
   assert.match(checkoutJs, /cfg\(\)\.PAYMENT_QR_URL \|\| '\/assets\/payment-qr\.svg'/);
+  assert.match(checkoutJs, /LAUNCH_PRICE_CNY \|\| '9\.9'/);
+  const reportJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/report.js'), 'utf8');
+  assert.match(reportJs, /LAUNCH_PRICE_CNY \|\| '9\.9'/);
+  const checkoutHtml = fs.readFileSync(path.join(WEB_ROOT, 'checkout.html'), 'utf8');
+  assert.match(checkoutHtml, /首发价[\s\S]*¥[\s\S]*9\.9/);
+  assert.match(checkoutHtml, /虚拟数字服务/);
+  assert.match(checkoutHtml, /仅已解锁的完整报告数字内容不支持退款/);
+  assert.match(checkoutHtml, /硅基小馆/);
+  assert.match(checkoutHtml, /904475094@qq\.com/);
+  assert.match(checkoutHtml, /未能交付/);
+  assert.doesNotMatch(checkoutHtml, /待 owner|待填写|占位/);
+  // 退款/虚拟服务/联系邮箱披露必须位于付款方式/收款码/兑换码操作之前（DOM 顺序）
+  const disclosureIdx = checkoutHtml.indexOf('id="refundDisclosure"');
+  const gridIdx = checkoutHtml.indexOf('class="checkout-grid"');
+  const qrIdx = checkoutHtml.indexOf('id="paymentQr"');
+  const redeemIdx = checkoutHtml.indexOf('id="redeemInput"');
+  assert.ok(disclosureIdx > 0 && gridIdx > disclosureIdx, '收银台披露块应位于付款区域之前');
+  assert.ok(qrIdx > disclosureIdx && redeemIdx > disclosureIdx, '退款披露应早于收款码与兑换码输入');
+  const checkoutDisclosure = checkoutHtml.slice(disclosureIdx, gridIdx);
+  assert.match(checkoutDisclosure, /仅已解锁的完整报告数字内容不支持退款/);
+  assert.match(checkoutDisclosure, /904475094@qq\.com/);
+  assert.match(checkoutDisclosure, /硅基小馆/);
+  const footnoteMatch = checkoutHtml.match(/<p class="footnote">([\s\S]*?)<\/p>/);
+  assert.ok(footnoteMatch, '收银台应保留页脚免责声明');
+  assert.doesNotMatch(footnoteMatch[1], /不支持退款|904475094@qq\.com/, '退款与联系邮箱不应只放在页脚脚注');
+  const reportHtml = fs.readFileSync(path.join(WEB_ROOT, 'report.html'), 'utf8');
+  assert.match(reportHtml, /首发价[\s\S]*¥[\s\S]*9\.9/);
+  const unlockDisclosureIdx = reportHtml.indexOf('id="unlockDisclosure"');
+  const checkoutLinkIdx = reportHtml.indexOf('id="checkoutLink"');
+  assert.ok(unlockDisclosureIdx > 0 && unlockDisclosureIdx < checkoutLinkIdx, '报告解锁前须知应位于解锁按钮之前');
+  assert.match(reportHtml.slice(unlockDisclosureIdx, checkoutLinkIdx), /仅已解锁的完整报告数字内容不支持退款/);
+  assert.match(reportHtml.slice(unlockDisclosureIdx, checkoutLinkIdx), /904475094@qq\.com/);
   const privacyHtml = fs.readFileSync(path.join(WEB_ROOT, 'privacy.html'), 'utf8');
   assert.match(privacyHtml, /第三方[\s\S]*大语言模型|第三方 AI 模型/);
+  assert.match(privacyHtml, /opencode-go \/ DeepSeek 模型服务/);
+  assert.match(privacyHtml, /不发送给模型的信息/);
+  assert.match(privacyHtml, /TLS 终止与传输转发/);
+  assert.match(privacyHtml, /Tailscale/);
+  assert.match(privacyHtml, /云端不保存合同正文、报告数据库、收款码或模型密钥/);
+  assert.match(privacyHtml, /保留 14 天后轮转清理/);
+  assert.match(privacyHtml, /每日加密异地备份/);
+  assert.match(privacyHtml, /当前 staging 尚未启用自动异地备份/);
+  assert.match(privacyHtml, /上线前置/);
+  assert.match(privacyHtml, /第 8 节渠道联系我们/);
 });
 
 await test('静态检查：合规文案与关键恢复/历史 DOM 入口齐全', async () => {
@@ -644,16 +695,30 @@ await test('anon_id：本地随机 128bit，同一周期稳定，180 天后轮�
   assert.notEqual(session.getAnonId(now), 'user-1');
 });
 
-await test('隐私披露：匿名统计口径、180 天轮换与 owner 占位明确不伪造', async () => {
+await test('隐私披露：匿名统计口径、180 天轮换、云链路/备份与独立退款章节', async () => {
   const html = fs.readFileSync(path.join(WEB_ROOT, 'privacy.html'), 'utf8');
   assert.match(html, /anon_id/);
   assert.match(html, /180 天/);
-  assert.match(html, /\[待 owner 填写：运营主体名称\]/);
-  assert.match(html, /\[待 owner 填写：联系邮箱或隐私请求渠道\]/);
   assert.match(html, /upload_start/);
   assert.match(html, /report_view/);
-  // 隐私页不应伪造具体邮箱/主体
-  assert.doesNotMatch(html, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  assert.match(html, /运营主体：<\/strong>硅基小馆/);
+  assert.match(html, /联系方式：<\/strong>904475094@qq\.com/);
+  assert.match(html, /仅已解锁的完整报告数字内容不支持退款/);
+  assert.match(html, /未能交付解锁权益/);
+  assert.doesNotMatch(html, /\[待 owner 填写/);
+  assert.doesNotMatch(html, /待 owner|上线前.*填写/);
+  // 既有隐私/删除边界事实保持不变
+  assert.match(html, /最长不超过 180 天/);
+  assert.match(html, /不保留原始任务 ID/);
+  // 章节归类：虚拟服务与退款为独立章节，不再放在“我们不做的事”下
+  assert.match(html, /<h2>6\. 虚拟服务与退款<\/h2>/);
+  assert.match(html, /<h2>7\. 我们不做的事<\/h2>/);
+  assert.match(html, /<h2>8\. 联系我们<\/h2>/);
+  const notDoneSection = html.split('<h2>7. 我们不做的事</h2>')[1].split('<h2>8. 联系我们</h2>')[0];
+  assert.doesNotMatch(notDoneSection, /不支持退款|虚拟数字服务/);
+  const refundSection = html.split('<h2>6. 虚拟服务与退款</h2>')[1].split('<h2>7. 我们不做的事</h2>')[0];
+  assert.match(refundSection, /仅已解锁的完整报告数字内容不支持退款/);
+  assert.match(refundSection, /904475094@qq\.com/);
 });
 
 await test('P0 回归：任务 API 携带 X-CG 匿名/会话头，upload_start 早于创建任务', async () => {

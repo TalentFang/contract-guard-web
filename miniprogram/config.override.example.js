@@ -6,7 +6,7 @@ module.exports = {
   // apiBase: 'https://api.example.com',
   // 客服微信号（按运营需要填写，避免将真实客服微信提交到公开仓库）
   // customerWechat: '',
-  // purchaseNote: '添加客服微信，说明「合同审查」并获取兑换码；本小程序不直接收款、不保存支付信息。',
+  // purchaseNote: '本服务为虚拟数字服务，仅已解锁的完整报告数字内容不支持退款；购买前请确认需求。本服务由硅基小馆运营；如因我方原因未能交付解锁权益，请通过 904475094@qq.com 联系处理。',
   // 仅本地开发需要 wx-login 回落时开启（生产保持 false）
   // allowDevLoginFallback: false,
 };

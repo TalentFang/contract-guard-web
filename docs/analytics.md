@@ -25,8 +25,8 @@ cd .. && node extension/tests/run.js            # 扩展单测
 node --test web/tests/server-runtime.test.mjs   # 静态服务运行时配置测试
 ```
 
-## 隐私披露与待 owner 项
+## 隐私与退款披露口径
 
 - 小样本抑制（PM 最终 K=5 口径）：K=5 只作用于分组/分桶 cell（summary 的 by_name/by_source/top_utm 与 funnel daily）；任一维度出现 1..4 人的非零小桶时隐藏该维度全部分解（整维置空，`suppressed_dimensions` 标明维度），整体漏斗 steps 与 summary 总计数始终精确可见；不返回任何被抑制小样本人数（无 `suppressed_users`/`suppressed_visit_users`），`suppressed_cells` 仅表示隐藏 cell 数量。后端 summary 返回全部 UTM 桶（不做 top10 截断），尾部小桶计入该维度抑制判断。
 - `web/privacy.html` 已说明匿名统计范围、180 天轮换、K=5 小样本抑制与任务删除/过期清除 `job_ref`。
-- 运营主体名称、联系方式/隐私请求渠道仍为明确占位：`[待 owner 填写：运营主体名称]`、`[待 owner 填写：联系邮箱或隐私请求渠道]`，上线前必须由 owner/法务填写，不得伪造。
+- 隐私页/收银台文案已回写正式信息：运营主体“硅基小馆”、联系邮箱 `904475094@qq.com`、“本服务为虚拟数字服务，仅已解锁的完整报告数字内容不支持退款；购买前请确认需求。本服务由硅基小馆运营；如因我方原因未能交付解锁权益，请通过 904475094@qq.com 联系处理”；后续若调整主体或联系方式需同步更新 Web 与小程序文案。
