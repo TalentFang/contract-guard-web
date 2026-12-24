@@ -6,7 +6,7 @@ const tracker = require('../../utils/tracker.js');
 Page({
   data: {
     customerWechat: config.customerWechat,
-    updatedAt: '2026-12-18'
+    updatedAt: '2026-12-24'
   },
 
   onLoad(options) {

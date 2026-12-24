@@ -10,6 +10,8 @@
     PAYMENT_QR_URL: '',
     // 可选：埋点上报地址（POST JSON）。默认留空仅控制台/本地记录。
     ANALYTICS_ENDPOINT: '',
+    // 收银台/解锁入口展示的首发价（人民币元，留作可配置展示口径；不参与扣款计算）
+    LAUNCH_PRICE_CNY: '9.9',
     // 是否默认开启离线演示 Mock
     MOCK_DEFAULT: false,
   };

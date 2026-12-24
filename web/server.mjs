@@ -9,6 +9,7 @@ const PORT = Number(process.env.PORT || 5173);
 const HOST = process.env.HOST || '127.0.0.1';
 const DEFAULT_API_BASE = ''; // 空串表示同源（前端 session.js 会回退到当前页面 origin）
 const PLACEHOLDER_QR_URL = '/assets/payment-qr.svg';
+const DEFAULT_LAUNCH_PRICE_CNY = '9.9';
 
 // 基础安全响应头（独立运行时也生效；HSTS 只在 HTTPS 由 Caddy 下发）
 const SECURITY_HEADERS = {
@@ -91,11 +92,18 @@ function resolvePaymentQrUrl() {
   return PLACEHOLDER_QR_URL;
 }
 
+function resolveLaunchPriceCny() {
+  const raw = (process.env.LAUNCH_PRICE_CNY || '').trim();
+  // 仅接受正数金额（最多 4 位整数、2 位小数），非法值/空值回退默认首发价
+  return /^\d{1,4}(?:\.\d{1,2})?$/.test(raw) && Number(raw) > 0 ? raw : DEFAULT_LAUNCH_PRICE_CNY;
+}
+
 function getWebConfig() {
   return {
     API_BASE: process.env.API_BASE ?? DEFAULT_API_BASE,
     PAYMENT_QR_URL: resolvePaymentQrUrl(),
     ANALYTICS_ENDPOINT: process.env.ANALYTICS_ENDPOINT || '',
+    LAUNCH_PRICE_CNY: resolveLaunchPriceCny(),
     MOCK_DEFAULT: parseBool(process.env.MOCK_DEFAULT),
   };
 }

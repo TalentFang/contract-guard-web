@@ -26,6 +26,7 @@ globalThis.window = {
     API_BASE: 'http://localhost:8000',
     PAYMENT_QR_URL: '',
     ANALYTICS_ENDPOINT: '',
+    LAUNCH_PRICE_CNY: '9.9',
     MOCK_DEFAULT: false,
   },
 };
@@ -497,12 +498,25 @@ await test('P0-2/P0-1：配置支持生产同源/运行时注入并保留本地�
   const config = fs.readFileSync(path.join(WEB_ROOT, 'assets/config.js'), 'utf8');
   assert.match(config, /API_BASE:\s*''/);
   assert.match(config, /PAYMENT_QR_URL:\s*''/);
+  assert.match(config, /LAUNCH_PRICE_CNY:\s*'9\.9'/);
   assert.doesNotMatch(config, /payment-qr\.jpg/);
   assert.equal(fs.existsSync(path.join(WEB_ROOT, 'assets/payment-qr.svg')), true, '占位图应保留供回退');
   const checkoutJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/checkout.js'), 'utf8');
   assert.match(checkoutJs, /cfg\(\)\.PAYMENT_QR_URL \|\| '\/assets\/payment-qr\.svg'/);
+  assert.match(checkoutJs, /LAUNCH_PRICE_CNY \|\| '9\.9'/);
+  const reportJs = fs.readFileSync(path.join(WEB_ROOT, 'assets/report.js'), 'utf8');
+  assert.match(reportJs, /LAUNCH_PRICE_CNY \|\| '9\.9'/);
+  const checkoutHtml = fs.readFileSync(path.join(WEB_ROOT, 'checkout.html'), 'utf8');
+  assert.match(checkoutHtml, /首发价[\s\S]*¥[\s\S]*9\.9/);
+  assert.match(checkoutHtml, /虚拟数字服务/);
+  assert.match(checkoutHtml, /不支持退款/);
+  assert.match(checkoutHtml, /硅基小馆/);
+  assert.match(checkoutHtml, /904475094@qq\.com/);
+  assert.match(checkoutHtml, /未能交付/);
+  assert.doesNotMatch(checkoutHtml, /待 owner|待填写|占位/);
   const privacyHtml = fs.readFileSync(path.join(WEB_ROOT, 'privacy.html'), 'utf8');
   assert.match(privacyHtml, /第三方[\s\S]*大语言模型|第三方 AI 模型/);
+  assert.match(fs.readFileSync(path.join(WEB_ROOT, 'report.html'), 'utf8'), /首发价[\s\S]*¥[\s\S]*9\.9/);
 });
 
 await test('静态检查：合规文案与关键恢复/历史 DOM 入口齐全', async () => {
@@ -644,16 +658,22 @@ await test('anon_id：本地随机 128bit，同一周期稳定，180 天后轮�
   assert.notEqual(session.getAnonId(now), 'user-1');
 });
 
-await test('隐私披露：匿名统计口径、180 天轮换与 owner 占位明确不伪造', async () => {
+await test('隐私披露：匿名统计口径、180 天轮换与正式主体/联系方式/退款条款', async () => {
   const html = fs.readFileSync(path.join(WEB_ROOT, 'privacy.html'), 'utf8');
   assert.match(html, /anon_id/);
   assert.match(html, /180 天/);
-  assert.match(html, /\[待 owner 填写：运营主体名称\]/);
-  assert.match(html, /\[待 owner 填写：联系邮箱或隐私请求渠道\]/);
   assert.match(html, /upload_start/);
   assert.match(html, /report_view/);
-  // 隐私页不应伪造具体邮箱/主体
-  assert.doesNotMatch(html, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  assert.match(html, /运营主体：<\/strong>硅基小馆/);
+  assert.match(html, /联系方式：<\/strong>904475094@qq\.com/);
+  assert.match(html, /虚拟数字服务/);
+  assert.match(html, /不支持退款/);
+  assert.match(html, /未能交付/);
+  assert.doesNotMatch(html, /\[待 owner 填写/);
+  assert.doesNotMatch(html, /待 owner|上线前.*填写/);
+  // 既有隐私/删除边界事实保持不变
+  assert.match(html, /最长不超过 180 天/);
+  assert.match(html, /不保留原始任务 ID/);
 });
 
 await test('P0 回归：任务 API 携带 X-CG 匿名/会话头，upload_start 早于创建任务', async () => {

@@ -17,6 +17,7 @@ const CLEAR_ENV_KEYS = [
   'PAYMENT_QR_URL',
   'PAYMENT_QR_FILE',
   'ANALYTICS_ENDPOINT',
+  'LAUNCH_PRICE_CNY',
   'MOCK_DEFAULT',
   'HOST',
   'PORT',
@@ -155,6 +156,7 @@ await test('配置了私有收款码：config.js 字段正确、no-store、私�
     PAYMENT_QR_URL: '/assets/payment-qr.jpg',
     PAYMENT_QR_FILE: privateQrFile,
     ANALYTICS_ENDPOINT: 'https://analytics.example.test/collect',
+    LAUNCH_PRICE_CNY: '19.9',
     MOCK_DEFAULT: 'true',
   });
   try {
@@ -168,6 +170,7 @@ await test('配置了私有收款码：config.js 字段正确、no-store、私�
       API_BASE: 'https://example.test',
       PAYMENT_QR_URL: '/assets/payment-qr.jpg',
       ANALYTICS_ENDPOINT: 'https://analytics.example.test/collect',
+      LAUNCH_PRICE_CNY: '19.9',
       MOCK_DEFAULT: true,
     });
 
@@ -238,6 +241,7 @@ await test('默认环境：config.js 回退占位图，仓库 payment-qr.jpg 不
     assert.equal(cfg.API_BASE, '');
     assert.equal(cfg.PAYMENT_QR_URL, '/assets/payment-qr.svg');
     assert.equal(cfg.ANALYTICS_ENDPOINT, '');
+    assert.equal(cfg.LAUNCH_PRICE_CNY, '9.9');
     assert.equal(cfg.MOCK_DEFAULT, false);
 
     const repoQr = await request(srv.port, '/assets/payment-qr.jpg');
@@ -247,6 +251,26 @@ await test('默认环境：config.js 回退占位图，仓库 payment-qr.jpg 不
     assert.equal(svgRes.status, 200);
   } finally {
     await srv.stop();
+  }
+});
+
+await test('LAUNCH_PRICE_CNY：默认 9.9、合法值可覆盖、非法值回退默认', async () => {
+  const defaultSrv = await startServer();
+  try {
+    const cfg = parseConfigScript((await request(defaultSrv.port, '/assets/config.js')).text);
+    assert.equal(cfg.LAUNCH_PRICE_CNY, '9.9');
+  } finally {
+    await defaultSrv.stop();
+  }
+  for (const value of ['12.5', '0', 'abc', '-1', '9.999', '']) {
+    const srv = await startServer({ LAUNCH_PRICE_CNY: value });
+    try {
+      const cfg = parseConfigScript((await request(srv.port, '/assets/config.js')).text);
+      const expected = value === '12.5' ? '12.5' : '9.9';
+      assert.equal(cfg.LAUNCH_PRICE_CNY, expected, `LAUNCH_PRICE_CNY=${JSON.stringify(value)} 应解析为 ${expected}`);
+    } finally {
+      await srv.stop();
+    }
   }
 });
 

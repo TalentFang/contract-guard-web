@@ -29,10 +29,16 @@ const alreadyUnlocked = document.getElementById('alreadyUnlocked');
 const checkoutRetryBtn = document.getElementById('checkoutRetryBtn');
 const alreadyReportLink = document.getElementById('alreadyReportLink');
 const storageWarning = document.getElementById('storageWarning');
+const launchPrice = document.getElementById('launchPrice');
 
 // 读取 job_id（兼容 id 参数）
 const params = new URLSearchParams(location.search);
 const jobId = params.get('job_id') || params.get('id') || '';
+
+// 首发价来自运行时配置（默认 9.9），仅用于展示；实际支付仍走个人收款码 + 人工发放兑换码。
+if (launchPrice) {
+  launchPrice.textContent = String(cfg().LAUNCH_PRICE_CNY || '9.9');
+}
 
 // 收款码地址来自 config.js，加载失败时给出文字提示（保持真实收款码配置不变）。
 const qrUrl = cfg().PAYMENT_QR_URL || '/assets/payment-qr.svg';
