@@ -25,7 +25,7 @@ cd .. && node extension/tests/run.js            # 扩展单测
 node --test web/tests/server-runtime.test.mjs   # 静态服务运行时配置测试
 ```
 
-## 隐私披露与待 owner 项
+## 隐私与退款披露口径
 
 - 小样本抑制（PM 最终 K=5 口径）：K=5 只作用于分组/分桶 cell（summary 的 by_name/by_source/top_utm 与 funnel daily）；任一维度出现 1..4 人的非零小桶时隐藏该维度全部分解（整维置空，`suppressed_dimensions` 标明维度），整体漏斗 steps 与 summary 总计数始终精确可见；不返回任何被抑制小样本人数（无 `suppressed_users`/`suppressed_visit_users`），`suppressed_cells` 仅表示隐藏 cell 数量。后端 summary 返回全部 UTM 桶（不做 top10 截断），尾部小桶计入该维度抑制判断。
 - `web/privacy.html` 已说明匿名统计范围、180 天轮换、K=5 小样本抑制与任务删除/过期清除 `job_ref`。
