@@ -262,11 +262,24 @@ await test('LAUNCH_PRICE_CNY：默认 9.9、合法值可覆盖、非法值回退
   } finally {
     await defaultSrv.stop();
   }
-  for (const value of ['12.5', '0', 'abc', '-1', '9.999', '']) {
+  const priceCases = [
+    ['12.5', '12.5'],
+    ['09.9', '9.9'],
+    ['9.90', '9.9'],
+    ['009.90', '9.9'],
+    ['12.50', '12.5'],
+    ['0.50', '0.5'],
+    ['0', '9.9'],
+    ['abc', '9.9'],
+    ['-1', '9.9'],
+    ['9.999', '9.9'],
+    ['10000', '9.9'],
+    ['', '9.9'],
+  ];
+  for (const [value, expected] of priceCases) {
     const srv = await startServer({ LAUNCH_PRICE_CNY: value });
     try {
       const cfg = parseConfigScript((await request(srv.port, '/assets/config.js')).text);
-      const expected = value === '12.5' ? '12.5' : '9.9';
       assert.equal(cfg.LAUNCH_PRICE_CNY, expected, `LAUNCH_PRICE_CNY=${JSON.stringify(value)} 应解析为 ${expected}`);
     } finally {
       await srv.stop();

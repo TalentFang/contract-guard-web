@@ -94,8 +94,11 @@ function resolvePaymentQrUrl() {
 
 function resolveLaunchPriceCny() {
   const raw = (process.env.LAUNCH_PRICE_CNY || '').trim();
-  // 仅接受正数金额（最多 4 位整数、2 位小数），非法值/空值回退默认首发价
-  return /^\d{1,4}(?:\.\d{1,2})?$/.test(raw) && Number(raw) > 0 ? raw : DEFAULT_LAUNCH_PRICE_CNY;
+  // 仅接受正数金额（最多 4 位整数、2 位小数）；09.9/9.90 等规范化，非法值/空值回退默认首发价
+  if (!/^\d{1,4}(?:\.\d{1,2})?$/.test(raw)) return DEFAULT_LAUNCH_PRICE_CNY;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return DEFAULT_LAUNCH_PRICE_CNY;
+  return String(value);
 }
 
 function getWebConfig() {

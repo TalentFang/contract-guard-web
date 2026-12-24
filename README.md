@@ -74,7 +74,7 @@ node tests/real-analytics-e2e.mjs  # 真实浏览器埋点端到端：headless C
 ## 本地自测
 
 已用本地 Mock 走通并自动化验证：
-- Web：上传 → 报告（未解锁 1 条完整 + 4 条锁定）→ 打印 → 收银台（二维码占位图加载 / 无效兑换码报错 / 有效兑换码 `CG-MOCK` 解锁）→ 完整报告；32 位十六进制配对码生成并保存 token/user_id、隐私页、埋点事件、匿名头与事件顺序均通过（`cd web && node tests/run.js`，23 项检查）；`web/tests/server-runtime.test.mjs` 11/11 检查（运行时配置注入、私有收款码、路径/编码校验与占位图回退）。
+- Web：上传 → 报告（未解锁 1 条完整 + 4 条锁定）→ 打印 → 收银台（二维码占位图加载 / 无效兑换码报错 / 有效兑换码 `CG-MOCK` 解锁）→ 完整报告；32 位十六进制配对码生成并保存 token/user_id、隐私页、埋点事件、匿名头与事件顺序均通过（`cd web && node tests/run.js`，23 项检查）；`web/tests/server-runtime.test.mjs` 12/12 检查（运行时配置注入、首发价规范化、私有收款码、路径/编码校验与占位图回退）；`node web/tests/browser-order.test.mjs` 通过 headless Chrome 验证桌面/移动端收银台与报告页的退款/联系邮箱披露在付款/解锁操作之前且字号 ≥14px。
 - 真实 fetch 鉴权（本地 stub 后端 + 非 Mock 模式）：配对码接口返回并保存 token/user_id → 后续 upload / report / redeem / delete 请求均携带 `Authorization: Bearer <token>`（6/6 检查）。
 - 扩展：配对码登录并写入 `chrome.storage.local` → 内置阅读页本地抽取中文 PDF 文本（带 `page_no`）→ 提交任务 → 侧边栏锁定态（1 条完整 + 锁定占位）→ 点击条目跳页高亮 → 内联兑换解锁（`CG-MOCK`）→ 埋点 → 一键删除；含第二个阅读页从存储恢复文本；`trackAsync` 等待上报完成/超时静默与 upload_start 先于创建任务（`node extension/tests/run.js`，4 项通过；小程序 `node miniprogram/tests/run.js`，26 项通过）。
 - 真实 FastAPI 后端未在本次自测中启动；功能流程通过内置 Mock 验证，Bearer 头传递另用本地 stub 后端验证，Mock 字段与 API.md v1 保持一致。

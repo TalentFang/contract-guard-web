@@ -55,6 +55,7 @@
         <view class="unlock-title">解锁全部风险</view>
         <view class="unlock-desc">输入兑换码，立即查看全部风险的页码、原文、理由与改法。</view>
       </view>
+      <view class="buy-note purchase-notice">{{purchaseNote}}</view>
       <button wx:if="{{!showRedeem}}" class="btn-primary" bindtap="showRedeemPanel">输入兑换码解锁</button>
       <view wx:if="{{showRedeem}}" class="redeem-form">
         <input
@@ -77,7 +78,6 @@
       <view class="buy-guide">
         <view wx:if="{{customerWechat}}" class="buy-text">没有兑换码？添加客服微信获取：<text class="buy-wechat">{{customerWechat}}</text></view>
         <button wx:if="{{customerWechat}}" class="btn-ghost" bindtap="showContact">复制客服微信 / 查看收款说明</button>
-        <view class="buy-note">{{purchaseNote}}</view>
       </view>
     </view>
 
