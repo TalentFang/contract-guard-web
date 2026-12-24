@@ -28,7 +28,7 @@ module.exports = {
   // 引导信息：客服微信号与购买说明（不接入微信支付）。
   // 默认留空，不在仓库硬编码真实客服微信；部署时在 miniprogram/config.override.js（不入库，参考 config.override.example.js）中填写。
   customerWechat: '',
-  purchaseNote: '如需获取兑换码或帮助，请联系服务提供方。',
+  purchaseNote: '本服务为虚拟数字服务，仅已解锁的完整报告数字内容不支持退款；购买前请确认需求。本服务由硅基小馆运营；如因我方原因未能交付解锁权益，请通过 904475094@qq.com 联系处理。',
 
   // 匿名事件上报地址（统一 M2 协议 POST JSON）：默认 `${apiBase}/api/v1/events`
   trackUrl: 'http://localhost:8000/api/v1/events',

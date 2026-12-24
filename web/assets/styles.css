@@ -164,6 +164,21 @@ input[type="text"]:focus, input[type="url"]:focus { border-color: var(--primary)
 .prose ul { padding-left: 20px; }
 .prose li { margin: 4px 0; }
 
+.launch-price { font-size: 20px; font-weight: 700; color: #0f172a; margin: 0 0 8px; line-height: 1.4; }
+.launch-price strong { color: #92400e; }
+.launch-disclosure {
+  background: #fffbeb; border: 1px solid #fcd34d; border-left: 4px solid #d97706;
+  border-radius: 10px; padding: 14px 16px; margin: 14px 0 16px;
+  color: #78350f; font-size: 15px; line-height: 1.75;
+}
+.launch-disclosure .launch-price { margin-bottom: 6px; font-size: 20px; }
+.launch-disclosure .disclosure-text { margin: 0; }
+.unlock-disclosure {
+  background: #fff; border: 1px solid #fde68a; border-radius: 8px;
+  padding: 10px 12px; margin: 10px 0;
+  color: #78350f; font-size: 14px; line-height: 1.75;
+}
+
 .footnote { text-align: center; color: #94a3b8; font-size: 12px; margin-top: 26px; line-height: 1.7; }
 
 /* 打印报告：隐藏导航和按钮，保留完整内容 */
@@ -245,6 +260,9 @@ input[type="text"]:focus, input[type="url"]:focus { border-color: var(--primary)
   .history-item { padding: 9px 10px; }
   .history-title { font-size: 13px; }
   .qr-box img { width: 180px; height: 180px; }
+  .launch-disclosure { padding: 12px 13px; margin: 12px 0 14px; font-size: 15px; }
+  .launch-disclosure .launch-price { font-size: 19px; }
+  .unlock-disclosure { font-size: 14px; padding: 10px; }
   .row.space-between { align-items: flex-start; }
   #redeemBtn { flex: 1 1 100%; }
   .risk { padding: 12px 12px; }

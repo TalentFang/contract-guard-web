@@ -10,9 +10,21 @@
     PAYMENT_QR_URL: '',
     // 可选：埋点上报地址（POST JSON）。默认留空仅控制台/本地记录。
     ANALYTICS_ENDPOINT: '',
+    // 收银台/解锁入口展示的首发价（人民币元，留作可配置展示口径；不参与扣款计算）
+    // 合法格式为最多 4 位整数 + 最多 2 位小数，正数；09.9/9.90 等在配置层规范化为 9.9，非法值回退 9.9
+    LAUNCH_PRICE_CNY: '9.9',
     // 是否默认开启离线演示 Mock
     MOCK_DEFAULT: false,
   };
+  function normalizeLaunchPriceCny(value) {
+    var raw = String(value == null ? '' : value).trim();
+    if (!/^\d{1,4}(?:\.\d{1,2})?$/.test(raw)) return '9.9';
+    var num = Number(raw);
+    if (!isFinite(num) || num <= 0) return '9.9';
+    return String(num);
+  }
   var injected = (typeof window !== 'undefined' && window.CG_CONFIG) || {};
-  window.CG_CONFIG = Object.assign(defaults, injected);
+  var merged = Object.assign(defaults, injected);
+  merged.LAUNCH_PRICE_CNY = normalizeLaunchPriceCny(merged.LAUNCH_PRICE_CNY);
+  window.CG_CONFIG = merged;
 })();

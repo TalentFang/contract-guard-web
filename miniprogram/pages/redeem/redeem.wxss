@@ -33,3 +33,14 @@
   margin-top: 16rpx;
   line-height: 1.7;
 }
+
+.purchase-notice {
+  background: #fffbeb;
+  border: 1rpx solid #fcd34d;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  margin: 12rpx 0 18rpx;
+  font-size: 26rpx;
+  line-height: 1.75;
+  color: #78350f;
+}
